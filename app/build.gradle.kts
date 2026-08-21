@@ -56,6 +56,14 @@ android {
         buildConfig = true
     }
 
+    lint {
+        // Regra da Play Store: exige targetSdk >= 33. Este APK é distribuído
+        // por GitHub Releases e roda numa central Android 10 — subir o target
+        // só traria as exigências de foregroundServiceType da API 34, sem
+        // nenhum ganho. Ver o comentário no defaultConfig.
+        disable += "ExpiredTargetSdkVersion"
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
