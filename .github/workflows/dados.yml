@@ -1,0 +1,53 @@
+name: Atualizar banco de radares
+
+on:
+  schedule:
+    # Todo dia 3, às 6h UTC. O DNIT publica por semestre e o INMETRO por mês;
+    # uma vez por mês é folgado para os dois.
+    - cron: '0 6 3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  construir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: pip install pandas openpyxl
+
+      - name: Baixar OpenStreetMap
+        run: python3 tools/fetch_osm.py --cache cache
+
+      - name: Baixar DNIT
+        run: python3 tools/fetch_dnit.py --cache cache
+
+      - name: Baixar INMETRO
+        # O robots.txt do PSIE pede Crawl-delay de 120 s. São 27 UFs, então
+        # leva quase uma hora — aceitável para uma rodada mensal.
+        run: python3 tools/fetch_inmetro.py --cache cache --espera 120
+
+      - name: Construir o banco
+        run: python3 tools/build_db.py --cache cache --saida dados
+
+      - name: Resumo
+        run: cat dados/relatorio.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publicar na tag `dados`
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A tag é reescrita a cada rodada de propósito: assim a URL de
+          # download que o app usa nunca muda.
+          gh release delete dados --yes --cleanup-tag || true
+          gh release create dados \
+            --title "Banco de radares — $(date -u +%Y-%m-%d)" \
+            --notes-file dados/relatorio.md \
+            dados/radares.csv.gz dados/manifest.json

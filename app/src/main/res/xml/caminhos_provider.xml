@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Onde o APK baixado pelo auto-update fica até o instalador abrir. -->
+    <files-path name="atualizacoes" path="atualizacoes/" />
+</paths>

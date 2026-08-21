@@ -1,0 +1,25 @@
+# Build
+build/
+.gradle/
+local.properties
+*.apk
+*.aab
+
+# Chaves — nunca versionar
+*.jks
+*.keystore
+
+# Cache do pipeline de dados (centenas de MB, rebaixável)
+cache/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Editores
+.idea/
+*.iml
+.DS_Store
+dados/
+maparadar*

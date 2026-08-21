@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_nome">Pardal</string>
+    <string name="canal_servico">Alerta de radar</string>
+    <string name="servico_ativo">Vigiando radares</string>
+    <string name="servico_sem_gps">Sem sinal de GPS</string>
+    <string name="acao_parar">Parar</string>
+</resources>
