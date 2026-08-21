@@ -30,6 +30,18 @@ class Atualizador(private val contexto: Context) {
     private val prefs = Preferencias(contexto)
     private val executor = Executors.newSingleThreadExecutor()
 
+    /**
+     * URL do APK novo, quando há um. Fica preenchida pela verificação para que
+     * o segundo toque em "Atualizar" já baixe, em vez de checar de novo.
+     */
+    @Volatile
+    var apkDisponivel: String? = null
+        private set
+
+    @Volatile
+    var versaoDisponivel: String? = null
+        private set
+
     fun verificarEmSegundoPlano(aoTerminar: (String) -> Unit) {
         executor.execute {
             val resumo = runCatching { verificar() }
@@ -89,9 +101,61 @@ class Atualizador(private val contexto: Context) {
         if (tag.isEmpty()) return "Nenhum release de APK publicado."
 
         if (!versaoMaior(tag, BuildConfig.VERSION_NAME)) {
+            apkDisponivel = null
+            versaoDisponivel = null
             return "App já está na versão ${BuildConfig.VERSION_NAME}."
         }
-        return "Versão $tag disponível — toque em Atualizar com o carro parado."
+
+        val ativos = release.optJSONArray("assets")
+        var url: String? = null
+        for (i in 0 until (ativos?.length() ?: 0)) {
+            val ativo = ativos!!.getJSONObject(i)
+            if (ativo.optString("name").endsWith(".apk", ignoreCase = true)) {
+                url = ativo.optString("browser_download_url")
+                break
+            }
+        }
+        if (url.isNullOrEmpty()) return "Versão $tag existe, mas o release não tem APK."
+
+        apkDisponivel = url
+        versaoDisponivel = tag
+        return "Versão $tag disponível — toque em Atualizar de novo, com o carro parado."
+    }
+
+    /**
+     * Baixa o APK anunciado pela última verificação e abre o instalador.
+     *
+     * Só faz sentido com o carro parado — quem checa isso é quem chama, porque
+     * a velocidade vem do serviço.
+     */
+    fun baixarEInstalar(aoTerminar: (String) -> Unit) {
+        val url = apkDisponivel
+        if (url == null) {
+            aoTerminar("Nada para instalar; verifique primeiro.")
+            return
+        }
+        executor.execute {
+            val resultado = runCatching {
+                val pasta = File(contexto.filesDir, "atualizacoes").apply { mkdirs() }
+                // Uma versão por arquivo, e limpa as antigas para não encher o disco.
+                pasta.listFiles()?.forEach { it.delete() }
+                val destino = File(pasta, "pardal-${versaoDisponivel}.apk")
+                baixaArquivo(url, destino)
+
+                if (destino.length() < 100_000) {
+                    destino.delete()
+                    "APK baixado veio truncado — descartado."
+                } else if (ApkInstaller.instalar(contexto, destino)) {
+                    "Instalador aberto — confirme na tela."
+                } else {
+                    "Falha ao abrir o instalador."
+                }
+            }.getOrElse { erro ->
+                Log.w(TAG, "falha ao baixar o APK", erro)
+                "Falha ao baixar o APK: ${erro.message}"
+            }
+            aoTerminar(resultado)
+        }
     }
 
     /** Compara "1.2.10" com "1.2.9" numericamente, não como texto. */

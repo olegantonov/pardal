@@ -42,6 +42,9 @@ class MainActivity : AppCompatActivity() {
      */
     private var resumoAtualizacao: String? = null
 
+    /** Mantido entre toques para que o segundo instale em vez de rechecar. */
+    private val atualizador by lazy { Atualizador(this) }
+
     private val atualizarStatus = object : Runnable {
         override fun run() {
             mostraStatus()
@@ -142,9 +145,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun verificaAtualizacoes() {
+        // Se a verificação anterior já achou um APK, o segundo toque instala.
+        if (atualizador.apkDisponivel != null) {
+            val kmh = PardalService.estado.velocidadeKmh
+            if (kmh > 3.0) {
+                resumoAtualizacao = "Pare o carro para instalar (%.0f km/h agora).".format(kmh)
+                mostraStatus()
+                return
+            }
+            resumoAtualizacao = "baixando o APK…"
+            mostraStatus()
+            atualizador.baixarEInstalar { resumo ->
+                runOnUiThread {
+                    resumoAtualizacao = resumo
+                    mostraStatus()
+                }
+            }
+            return
+        }
+
         resumoAtualizacao = "verificando…"
         mostraStatus()
-        Atualizador(this).verificarEmSegundoPlano { resumo ->
+        atualizador.verificarEmSegundoPlano { resumo ->
             runOnUiThread {
                 resumoAtualizacao = resumo
                 mostraStatus()
