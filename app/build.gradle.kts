@@ -14,8 +14,8 @@ android {
         // pela Play Store. Subir para 34 traria as exigências de
         // foregroundServiceType sem nenhum ganho aqui.
         targetSdk = 29
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
     }
 
     signingConfigs {

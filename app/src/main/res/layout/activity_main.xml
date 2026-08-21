@@ -9,15 +9,6 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/status"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:fontFamily="monospace"
-            android:textSize="16sp"
-            android:paddingBottom="16dp"
-            />
-
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -71,5 +62,17 @@
             android:layout_height="wrap_content"
             android:minHeight="48dp"
             android:text="Ignorar radar com aferição vencida" />
+
+        <!-- O status fica ABAIXO dos controles de propósito. Ele cresce e
+             encolhe conforme o estado, e com ele em cima os botões subiam e
+             desciam junto — num carro isso faz você tocar em "Parar" achando
+             que está tocando em "Atualizar". -->
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:textSize="16sp"
+            android:paddingTop="20dp" />
     </LinearLayout>
 </ScrollView>

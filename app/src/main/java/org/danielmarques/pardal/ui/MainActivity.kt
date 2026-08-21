@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.util.Log
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.TextView
@@ -31,6 +32,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var prefs: Preferencias
     private lateinit var status: TextView
     private val relogio = Handler(Looper.getMainLooper())
+
+    /**
+     * Resultado da última verificação de atualização.
+     *
+     * Precisa ser guardado: o status se redesenha a cada segundo, e escrever a
+     * resposta direto no TextView fazia ela piscar e sumir antes de dar tempo
+     * de ler.
+     */
+    private var resumoAtualizacao: String? = null
 
     private val atualizarStatus = object : Runnable {
         override fun run() {
@@ -97,7 +107,7 @@ class MainActivity : AppCompatActivity() {
                 .setAction(PardalService.ACAO_REPLAY)
                 .putExtra(PardalService.EXTRA_TRACE, trace)
         )
-        status.text = "Replay iniciado: $trace"
+        Log.i("PardalUI", "replay pedido: $trace")
     }
 
     override fun onRequestPermissionsResult(
@@ -132,9 +142,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun verificaAtualizacoes() {
-        status.text = "Verificando atualizações…"
+        resumoAtualizacao = "verificando…"
+        mostraStatus()
         Atualizador(this).verificarEmSegundoPlano { resumo ->
-            runOnUiThread { status.text = resumo }
+            runOnUiThread {
+                resumoAtualizacao = resumo
+                mostraStatus()
+            }
         }
     }
 
@@ -163,6 +177,10 @@ class MainActivity : AppCompatActivity() {
             e.ultimoAlerta?.let {
                 appendLine()
                 appendLine("Último alerta: $it")
+            }
+            resumoAtualizacao?.let {
+                appendLine()
+                appendLine("Atualização: $it")
             }
         }
     }
