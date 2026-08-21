@@ -53,6 +53,14 @@
             android:name=".update.AgendadorAtualizacao$ReceptorAtualizacao"
             android:exported="false" />
 
+        <receiver
+            android:name=".update.ApkInstaller$ReceptorResultado"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.danielmarques.pardal.INSTALL_RESULT" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.arquivos"
