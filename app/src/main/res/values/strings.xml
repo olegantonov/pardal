@@ -5,4 +5,5 @@
     <string name="servico_ativo">Vigiando radares</string>
     <string name="servico_sem_gps">Sem sinal de GPS</string>
     <string name="acao_parar">Parar</string>
+    <string name="keepalive_descricao">Sobe o alerta de radar quando o carro liga. Não observa nada do que você faz na tela — a central bloqueia as formas normais de iniciar no boot, e este é o único caminho que funciona nela.</string>
 </resources>

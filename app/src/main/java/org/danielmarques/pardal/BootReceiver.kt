@@ -29,6 +29,9 @@ class BootReceiver : BroadcastReceiver() {
             .onFailure { Log.e(TAG, "falhou ao subir o serviço", it) }
 
         // O alarme repetido não sobrevive ao reboot; reagendar aqui.
+        runCatching { IniciadorJob.agendar(contexto) }
+            .onFailure { Log.e(TAG, "falhou ao reagendar o job", it) }
+
         runCatching { AgendadorAtualizacao.agendar(contexto) }
             .onFailure { Log.e(TAG, "falhou ao agendar a checagem", it) }
     }

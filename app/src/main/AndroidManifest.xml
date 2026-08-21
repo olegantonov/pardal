@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -8,6 +9,15 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- A central zera location_mode a cada boot. Não é concedível por
+         instalação normal, mas o usuário pode conceder por ADB:
+           adb shell pm grant org.danielmarques.pardal android.permission.WRITE_SECURE_SETTINGS
+         Sem ela o app ainda funciona; só precisa que a localização seja ligada
+         à mão depois de cada partida. Ver o README. -->
+    <uses-permission
+        android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- A central não tem Play Services; o GPS vem direto do LocationManager. -->
     <uses-feature android:name="android.hardware.location.gps" android:required="true" />
@@ -34,6 +44,23 @@
             android:name=".PardalService"
             android:exported="false"
             android:foregroundServiceType="location" />
+
+        <service
+            android:name=".KeepAliveService"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/keepalive" />
+        </service>
+
+        <service
+            android:name=".IniciadorJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
 
         <receiver
             android:name=".BootReceiver"

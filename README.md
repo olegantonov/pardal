@@ -71,10 +71,26 @@ partida do carro.
 
 ### Na BYD especificamente
 
-O instalador de fábrica da DiLink aborta qualquer instalação pela interface —
-é preciso ter substituído o `com.android.packageinstaller` (o chamado
-`Unlock_Alx.apk`) para que a atualização automática do APK funcione. Instalar
-por `adb install` funciona de qualquer jeito.
+Duas coisas da central mordem, e as duas estão detalhadas em
+[docs/central-byd.md](docs/central-byd.md):
+
+**A localização é desligada a cada boot.** Conceda esta permissão e o app
+religa sozinho:
+
+```bash
+adb shell pm grant org.danielmarques.pardal android.permission.WRITE_SECURE_SETTINGS
+```
+
+**O autostart não funciona.** O ROM tem um filtro (`ssc_skip` no logcat) que
+descarta `BOOT_COMPLETED` de app de terceiro, não restaura job persistido do
+JobScheduler, e recusa o bind de serviço de acessibilidade durante o boot.
+Foram testados os quatro caminhos e nenhum passa — por enquanto **é preciso
+abrir o app uma vez por viagem**. Abrir já liga tudo.
+
+O instalador de fábrica da DiLink também aborta qualquer instalação pela
+interface; é preciso ter substituído o `com.android.packageinstaller` (o
+`Unlock_Alx.apk`) para a atualização automática do APK funcionar. Instalar por
+`adb install` funciona de qualquer jeito.
 
 ## Atualizações
 

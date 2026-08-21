@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.Settings
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -88,7 +90,40 @@ class PardalService : Service(), LocationListener {
 
     // ------------------------------------------------------------------ GPS
 
+    /**
+     * Religa a localização se a central a desligou.
+     *
+     * O ROM da BYD zera `location_mode` a cada boot — verificado num reboot
+     * limpo. Como o carro reinicia a cada viagem, sem isto o app subiria mudo
+     * toda vez. Só funciona com WRITE_SECURE_SETTINGS concedida por ADB; sem
+     * ela, avisa e segue.
+     */
+    private fun garanteLocalizacaoLigada() {
+        val modo = Settings.Secure.getInt(contentResolver, Settings.Secure.LOCATION_MODE, 0)
+        if (modo != Settings.Secure.LOCATION_MODE_OFF) return
+
+        val concedida = checkSelfPermission(
+            android.Manifest.permission.WRITE_SECURE_SETTINGS
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (!concedida) {
+            Log.w(TAG, "localização desligada e sem WRITE_SECURE_SETTINGS para religar")
+            estado = estado.copy(erro = "Localização desligada — ligue nos Ajustes de GPS")
+            return
+        }
+
+        val ok = runCatching {
+            Settings.Secure.putInt(
+                contentResolver,
+                Settings.Secure.LOCATION_MODE,
+                Settings.Secure.LOCATION_MODE_HIGH_ACCURACY,
+            )
+        }.isSuccess
+        Log.i(TAG, if (ok) "localização religada pelo app" else "falhou ao religar a localização")
+    }
+
     private fun iniciaGps() {
+        garanteLocalizacaoLigada()
         if (estado.ouvindo) return
         try {
             gerenciadorLocal.requestLocationUpdates(

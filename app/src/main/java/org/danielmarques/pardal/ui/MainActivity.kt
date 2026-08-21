@@ -14,6 +14,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import org.danielmarques.pardal.IniciadorJob
 import org.danielmarques.pardal.PardalService
 import org.danielmarques.pardal.Preferencias
 import org.danielmarques.pardal.R
@@ -75,7 +76,11 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<CheckBox>(R.id.autostart).apply {
             isChecked = prefs.iniciarNoBoot
-            setOnCheckedChangeListener { _, marcado -> prefs.iniciarNoBoot = marcado }
+            setOnCheckedChangeListener { _, marcado ->
+                prefs.iniciarNoBoot = marcado
+                if (marcado) IniciadorJob.agendar(this@MainActivity)
+                else IniciadorJob.cancelar(this@MainActivity)
+            }
         }
         findViewById<CheckBox>(R.id.filtrar_vencidos).apply {
             isChecked = prefs.ignorarAfericaoVencida
@@ -85,6 +90,7 @@ class MainActivity : AppCompatActivity() {
         // Abrir o app já liga a vigilância. Num carro, exigir um toque a mais
         // só cria a chance de sair dirigindo com o serviço parado.
         if (temPermissao()) PardalService.iniciar(this) else garantePermissao()
+        IniciadorJob.agendar(this)
 
         tratarReplay(intent)
     }
