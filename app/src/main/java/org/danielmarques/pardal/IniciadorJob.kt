@@ -22,16 +22,25 @@ import android.util.Log
  * fica isento da restrição de start em segundo plano, então pode subir o
  * serviço em primeiro plano.
  *
- * É de disparo único e se reagenda: periódico na API 29 tem piso de 15 minutos,
- * o que poderia deixar o carro sem alerta a viagem inteira.
+ * É de disparo único e só se reagenda enquanto o serviço não subiu: periódico
+ * na API 29 tem piso de 15 minutos, o que poderia deixar o carro sem alerta a
+ * viagem inteira, e reagendar incondicionalmente o fazia disparar a cada 10 s
+ * para sempre.
  */
 class IniciadorJob : JobService() {
 
     override fun onStartJob(parametros: JobParameters?): Boolean {
-        Log.i(TAG, "job disparou; subindo o serviço")
-        runCatching { PardalService.iniciar(this) }
-            .onFailure { Log.e(TAG, "falhou ao subir o serviço pelo job", it) }
-        agendar(this)
+        val jaAtivo = PardalService.estado.ouvindo
+        if (!jaAtivo) {
+            Log.i(TAG, "job disparou; subindo o serviço")
+            runCatching { PardalService.iniciar(this) }
+                .onFailure { Log.e(TAG, "falhou ao subir o serviço pelo job", it) }
+        }
+
+        val atraso = proximoAtrasoMs(jaAtivo)
+        if (atraso == null) Log.i(TAG, "serviço de pé; job não se reagenda")
+        else agendar(this, atraso)
+
         return false // trabalho concluído de forma síncrona
     }
 
@@ -41,8 +50,29 @@ class IniciadorJob : JobService() {
         private const val TAG = "PardalJob"
         private const val ID = 4711
 
+        /** Espera do primeiro disparo depois do boot. */
+        private const val PRIMEIRO_ATRASO_MS = 10_000L
+
+        /**
+         * Espera entre tentativas enquanto o serviço não sobe. Bem maior que a
+         * primeira: se ele não subiu, insistir de dez em dez segundos só queima
+         * bateria — o motivo costuma ser permissão faltando, que só o usuário
+         * resolve.
+         */
+        const val RETENTATIVA_MS = 60_000L
+
+        /**
+         * Quando tentar de novo, ou `null` para parar.
+         *
+         * Com o serviço de pé o job cumpriu o que tinha para fazer. Reagendar
+         * assim mesmo era o que o mantinha disparando a cada 10 s pela viagem
+         * inteira, ressubindo um serviço que já estava rodando.
+         */
+        fun proximoAtrasoMs(servicoAtivo: Boolean): Long? =
+            if (servicoAtivo) null else RETENTATIVA_MS
+
         /** (Re)agenda o disparo. Idempotente. */
-        fun agendar(contexto: Context) {
+        fun agendar(contexto: Context, atrasoMs: Long = PRIMEIRO_ATRASO_MS) {
             if (!Preferencias(contexto).iniciarNoBoot) {
                 cancelar(contexto)
                 return
@@ -51,8 +81,8 @@ class IniciadorJob : JobService() {
                 contexto.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
             val info = JobInfo.Builder(ID, ComponentName(contexto, IniciadorJob::class.java))
                 .setPersisted(true)
-                .setMinimumLatency(10_000L)
-                .setOverrideDeadline(60_000L)
+                .setMinimumLatency(atrasoMs)
+                .setOverrideDeadline(atrasoMs * 6)
                 .build()
             val resultado = agendador.schedule(info)
             Log.i(
