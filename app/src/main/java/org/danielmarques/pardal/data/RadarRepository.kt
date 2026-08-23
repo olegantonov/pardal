@@ -35,16 +35,32 @@ class RadarRepository(private val contexto: Context) {
     var importados: Int = 0
         private set
 
+    @Volatile
+    var meusPontos: Int = 0
+        private set
+
     /** Recarrega do disco. Devolve quantos radares ficaram carregados. */
     fun carregar(): Int {
         val base = carregarBase()
         val extras = carregarImportados()
         importados = extras.size
 
-        val todos = if (extras.isEmpty()) base else funde(base, extras)
+        val fundidos = if (extras.isEmpty()) base else funde(base, extras)
+
+        // As edições vêm por último: o que o usuário corrigiu à mão manda em
+        // qualquer base, e o descarte precisa alcançar também o importado.
+        // Relidas do disco a cada carga, que é como as telas comunicam mudança.
+        val edicoes = EdicoesUsuario(diretorioEdicoes)
+        meusPontos = edicoes.meusPontos.size
+
+        val todos = edicoes.aplicar(fundidos)
         indice = GridIndex(todos)
         return todos.size
     }
+
+    /** Onde ficam `meus_radares.csv` e `descartados.csv`. */
+    private val diretorioEdicoes: File
+        get() = contexto.getExternalFilesDir(null) ?: contexto.filesDir
 
     /**
      * Junta a base pública com a importada, descartando o que já existe.

@@ -9,6 +9,98 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
+        <!-- Os dois botões de uso em movimento ficam no topo e são os maiores
+             da tela: são os únicos que se toca dirigindo. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/marcar_radar"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="72dp"
+                android:textSize="18sp"
+                android:text="RADAR AQUI" />
+
+            <Button
+                android:id="@+id/ignorar_radar"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="72dp"
+                android:textSize="18sp"
+                android:text="IGNORAR ESTE" />
+        </LinearLayout>
+
+        <!-- Fileira de limites. Aparece depois de marcar um ponto e sempre que
+             o carro passa por um ponto próprio que ainda está sem limite. -->
+        <TextView
+            android:id="@+id/rotulo_limite"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="8dp"
+            android:textSize="16sp"
+            android:visibility="gone"
+            android:text="Limite deste ponto:" />
+
+        <LinearLayout
+            android:id="@+id/limites"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/limite_40"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="60dp"
+                android:text="40" />
+
+            <Button
+                android:id="@+id/limite_50"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="60dp"
+                android:text="50" />
+
+            <Button
+                android:id="@+id/limite_60"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="60dp"
+                android:text="60" />
+
+            <Button
+                android:id="@+id/limite_70"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="60dp"
+                android:text="70" />
+
+            <Button
+                android:id="@+id/limite_80"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="60dp"
+                android:text="80" />
+
+            <Button
+                android:id="@+id/limite_100"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="60dp"
+                android:text="100" />
+
+            <Button
+                android:id="@+id/limite_120"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="60dp"
+                android:text="120" />
+        </LinearLayout>
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -47,6 +139,13 @@
                 android:layout_weight="1"
                 android:layout_height="56dp"
                 android:text="Atualizar" />
+
+            <Button
+                android:id="@+id/meus_pontos"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="56dp"
+                android:text="Meus pontos" />
         </LinearLayout>
 
         <CheckBox

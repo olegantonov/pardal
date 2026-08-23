@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
+import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.TextView
@@ -18,6 +19,7 @@ import org.danielmarques.pardal.IniciadorJob
 import org.danielmarques.pardal.PardalService
 import org.danielmarques.pardal.Preferencias
 import org.danielmarques.pardal.R
+import org.danielmarques.pardal.data.EdicoesUsuario
 import org.danielmarques.pardal.update.Atualizador
 
 /**
@@ -73,6 +75,13 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
         }
         findViewById<Button>(R.id.atualizar).setOnClickListener { verificaAtualizacoes() }
+        findViewById<Button>(R.id.meus_pontos).setOnClickListener {
+            startActivity(Intent(this, PontosActivity::class.java))
+        }
+
+        findViewById<Button>(R.id.marcar_radar).setOnClickListener { marcaRadarAqui() }
+        findViewById<Button>(R.id.ignorar_radar).setOnClickListener { ignoraUltimoRadar() }
+        ligaBotoesDeLimite()
 
         findViewById<CheckBox>(R.id.autostart).apply {
             isChecked = prefs.iniciarNoBoot
@@ -150,6 +159,79 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // ------------------------------------------------------- pontos do usuário
+
+    /**
+     * As edições são feitas aqui e o serviço só é avisado para reler.
+     *
+     * Mais simples que mandar cada operação por Intent: a tela não precisa de
+     * canal de resposta, e o arquivo em disco continua sendo a única verdade.
+     *
+     * Relida a cada operação de propósito: a tela de Meus pontos edita os
+     * mesmos arquivos, e guardar a lista aqui faria a volta daquela tela
+     * gravar por cima do que ela acabou de mudar.
+     */
+    private fun edicoes() = EdicoesUsuario(getExternalFilesDir(null) ?: filesDir)
+
+    private fun marcaRadarAqui() {
+        val e = PardalService.estado
+        if (!e.temFixo) {
+            resumoAtualizacao = "Sem posição do GPS ainda — não dá para marcar."
+            mostraStatus()
+            return
+        }
+        edicoes().incluir(e.ultimaLat, e.ultimaLon)
+        avisaServico()
+        resumoAtualizacao = "Ponto marcado. Toque o limite, se souber."
+        mostraStatus()
+    }
+
+    private fun ignoraUltimoRadar() {
+        val radar = PardalService.estado.radarDoUltimoAlerta
+        if (radar == null) {
+            resumoAtualizacao = "Nenhum radar alertou ainda."
+            mostraStatus()
+            return
+        }
+        edicoes().descartar(radar)
+        avisaServico()
+        resumoAtualizacao = "Radar ignorado. Dá para desfazer em Meus pontos."
+        mostraStatus()
+    }
+
+    private fun ligaBotoesDeLimite() {
+        LIMITES.forEach { (id, kmh) ->
+            findViewById<Button>(id).setOnClickListener { defineLimite(kmh) }
+        }
+    }
+
+    private fun defineLimite(kmh: Int) {
+        val id = PardalService.estado.pontoSemLimite?.id ?: return
+        if (edicoes().definirLimite(id, kmh)) {
+            avisaServico()
+            resumoAtualizacao = "Limite de $kmh km/h gravado."
+            mostraStatus()
+        }
+    }
+
+    /**
+     * Mostra a fileira enquanto o carro está perto de um ponto próprio sem
+     * limite — inclusive o que acabou de ser marcado, que está a zero metro.
+     * Quem decide é o serviço, então ela some sozinha quando o carro se afasta.
+     */
+    private fun atualizaFileiraDeLimites() {
+        val visivel =
+            if (PardalService.estado.pontoSemLimite != null) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.limites).visibility = visivel
+        findViewById<View>(R.id.rotulo_limite).visibility = visivel
+    }
+
+    private fun avisaServico() {
+        startService(
+            Intent(this, PardalService::class.java).setAction(PardalService.ACAO_RECARREGAR)
+        )
+    }
+
     private fun verificaAtualizacoes() {
         // Se a verificação anterior já achou um APK, o segundo toque instala.
         if (atualizador.apkDisponivel != null) {
@@ -181,6 +263,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun mostraStatus() {
+        atualizaFileiraDeLimites()
         val e = PardalService.estado
         val temPermissao = temPermissao()
 
@@ -189,6 +272,7 @@ class MainActivity : AppCompatActivity() {
             appendLine("Permissão de localização: ${if (temPermissao) "ok" else "FALTANDO"}")
             appendLine("Banco: ${e.radaresCarregados} radares (${e.origemBanco})")
             if (e.importados > 0) appendLine("  incluindo ${e.importados} de base importada")
+            if (e.meusPontos > 0) appendLine("  incluindo ${e.meusPontos} marcados por você")
             appendLine("Versão do banco: ${prefs.versaoBanco.ifEmpty { "—" }}")
             appendLine()
             if (e.erro != null) {
@@ -211,5 +295,18 @@ class MainActivity : AppCompatActivity() {
                 appendLine("Atualização: $it")
             }
         }
+    }
+
+    private companion object {
+        /** Velocidades oferecidas na fileira, cobrindo via urbana e rodovia. */
+        val LIMITES = listOf(
+            R.id.limite_40 to 40,
+            R.id.limite_50 to 50,
+            R.id.limite_60 to 60,
+            R.id.limite_70 to 70,
+            R.id.limite_80 to 80,
+            R.id.limite_100 to 100,
+            R.id.limite_120 to 120,
+        )
     }
 }

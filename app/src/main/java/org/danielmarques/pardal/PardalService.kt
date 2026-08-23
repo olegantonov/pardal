@@ -24,6 +24,9 @@ import org.danielmarques.pardal.alert.AlertPlayer
 import org.danielmarques.pardal.alert.Config
 import org.danielmarques.pardal.alert.Fixo
 import org.danielmarques.pardal.alert.ProximityEngine
+import org.danielmarques.pardal.alert.Geo
+import org.danielmarques.pardal.data.EdicoesUsuario
+import org.danielmarques.pardal.data.Radar
 import org.danielmarques.pardal.data.RadarRepository
 import org.danielmarques.pardal.ui.MainActivity
 import java.text.SimpleDateFormat
@@ -61,15 +64,18 @@ class PardalService : Service(), LocationListener {
         thread = HandlerThread("pardal-gps").also { it.start() }
         manipulador = Handler(thread!!.looper)
 
-        manipulador?.post {
-            val total = repositorio.carregar()
-            estado = estado.copy(
-                radaresCarregados = total,
-                origemBanco = repositorio.origem,
-                importados = repositorio.importados,
-            )
-            atualizaNotificacao()
-        }
+        manipulador?.post { recarregaBanco() }
+    }
+
+    private fun recarregaBanco() {
+        val total = repositorio.carregar()
+        estado = estado.copy(
+            radaresCarregados = total,
+            origemBanco = repositorio.origem,
+            importados = repositorio.importados,
+            meusPontos = repositorio.meusPontos,
+        )
+        atualizaNotificacao()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -81,6 +87,12 @@ class PardalService : Service(), LocationListener {
             ACAO_REPLAY -> {
                 val caminho = intent.getStringExtra(EXTRA_TRACE)
                 if (caminho != null) iniciaReplay(caminho)
+                return START_STICKY
+            }
+            ACAO_RECARREGAR -> {
+                // A tela editou os arquivos de pontos; reler para o índice
+                // espacial refletir a mudança sem precisar reiniciar o serviço.
+                manipulador?.post { recarregaBanco() } ?: recarregaBanco()
                 return START_STICKY
             }
         }
@@ -212,9 +224,25 @@ class PardalService : Service(), LocationListener {
             ultimoAlerta = alertas.firstOrNull()?.let {
                 "${it.radar.limite} km/h a ${it.distanciaM.toInt()} m"
             } ?: estado.ultimoAlerta,
+            radarDoUltimoAlerta = alertas.firstOrNull()?.radar ?: estado.radarDoUltimoAlerta,
+            pontoSemLimite = pontoPedindoLimite(fixo, candidatos),
         )
         atualizaNotificacao()
     }
+
+    /**
+     * O ponto próprio sem limite que o carro está passando agora, se houver.
+     *
+     * É recalculado a cada fixo em vez de ficar preso no estado: assim a
+     * fileira de velocidades some sozinha quando o carro se afasta, e volta a
+     * aparecer da próxima vez que ele passar ali — que é o momento em que o
+     * motorista sabe qual é o limite da via.
+     */
+    private fun pontoPedindoLimite(fixo: Fixo, candidatos: List<Radar>): Radar? =
+        candidatos
+            .filter { it.fonte == EdicoesUsuario.FONTE && !it.temLimite }
+            .minByOrNull { Geo.distancia(fixo.lat, fixo.lon, it.lat, it.lon) }
+            ?.takeIf { Geo.distancia(fixo.lat, fixo.lon, it.lat, it.lon) <= RAIO_PEDE_LIMITE_M }
 
     override fun onProviderDisabled(provider: String) {
         estado = estado.copy(temFixo = false, erro = "GPS desligado nos ajustes")
@@ -306,6 +334,11 @@ class PardalService : Service(), LocationListener {
         val velocidadeKmh: Double = 0.0,
         val candidatosNoRaio: Int = 0,
         val ultimoAlerta: String? = null,
+        /** O radar que disparou o último aviso, para o botão de ignorar. */
+        val radarDoUltimoAlerta: Radar? = null,
+        /** Ponto próprio sem limite que o carro está passando agora. */
+        val pontoSemLimite: Radar? = null,
+        val meusPontos: Int = 0,
         val erro: String? = null,
     )
 
@@ -315,7 +348,11 @@ class PardalService : Service(), LocationListener {
         private const val ID_NOTIFICACAO = 1
         private const val INTERVALO_MS = 1000L
 
+        /** Alcance em que o app oferece preencher o limite de um ponto próprio. */
+        private const val RAIO_PEDE_LIMITE_M = 400.0
+
         const val ACAO_PARAR = "org.danielmarques.pardal.PARAR"
+        const val ACAO_RECARREGAR = "org.danielmarques.pardal.RECARREGAR"
         const val ACAO_REPLAY = "org.danielmarques.pardal.REPLAY"
         const val EXTRA_TRACE = "trace"
 
