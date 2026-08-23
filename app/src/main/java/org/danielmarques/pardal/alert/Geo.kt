@@ -12,6 +12,8 @@ object Geo {
 
     private const val RAIO_TERRA_M = 6371008.8
 
+    data class Projecao(val avancoM: Double, val desvioM: Double)
+
     /** Distância em metros entre dois pontos. */
     fun distancia(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val p1 = Math.toRadians(lat1)
@@ -31,6 +33,32 @@ object Geo {
         val y = sin(dl) * cos(p2)
         val x = cos(p1) * sin(p2) - sin(p1) * cos(p2) * cos(dl)
         return (Math.toDegrees(atan2(y, x)) + 360.0) % 360.0
+    }
+
+    /**
+     * Projeta o alvo nos eixos longitudinal e lateral definidos pelo rumo.
+     *
+     * A aproximação equiretangular evita trigonometria geodésica desnecessária
+     * e, no alcance subquilométrico dos alertas, o erro é desprezível.
+     */
+    fun projeta(
+        latOrigem: Double,
+        lonOrigem: Double,
+        rumoGraus: Double,
+        latAlvo: Double,
+        lonAlvo: Double,
+    ): Projecao {
+        val lat1 = Math.toRadians(latOrigem)
+        val lat2 = Math.toRadians(latAlvo)
+        val norteM = (lat2 - lat1) * RAIO_TERRA_M
+        val lesteM = Math.toRadians(lonAlvo - lonOrigem) *
+            cos((lat1 + lat2) / 2.0) * RAIO_TERRA_M
+        val rumo = Math.toRadians(rumoGraus)
+
+        return Projecao(
+            avancoM = norteM * cos(rumo) + lesteM * sin(rumo),
+            desvioM = lesteM * cos(rumo) - norteM * sin(rumo),
+        )
     }
 
     /**

@@ -1,6 +1,7 @@
 package org.danielmarques.pardal.alert
 
 import org.danielmarques.pardal.data.Radar
+import kotlin.math.abs
 
 /** Nível de urgência do aviso, do mais distante ao mais próximo. */
 enum class Nivel { AVISO, ATENCAO, IMINENTE }
@@ -24,6 +25,8 @@ data class Fixo(
     val velocidade: Double,
     /** Relógio monotônico em milissegundos. */
     val instanteMs: Long,
+    /** Se o rumo veio do fixo atual com precisão suficiente para filtrar. */
+    val rumoConfiavel: Boolean = true,
 )
 
 data class Config(
@@ -37,8 +40,12 @@ data class Config(
     val metrosAviso: Double = 300.0,
     val metrosAtencao: Double = 150.0,
     val metrosIminente: Double = 60.0,
-    /** O radar precisa estar dentro deste cone à frente do carro. */
-    val coneFrenteGraus: Double = 40.0,
+    /** Meia largura do corredor na posição do carro. */
+    val margemCorredorM: Double = 25.0,
+    /** Abertura lateral do corredor por metro percorrido à frente. */
+    val aberturaCorredor: Double = 0.06,
+    /** Coerência entre o rumo do carro e o eixo, sem distinguir a mão. */
+    val toleranciaEixoGraus: Double = 45.0,
     /** Coerência exigida entre o rumo do carro e o sentido fiscalizado. */
     val toleranciaSentidoGraus: Double = 60.0,
     /** Margem sobre o limite antes de considerar excesso, em km/h. */
@@ -131,21 +138,36 @@ class ProximityEngine(
     }
 
     /**
-     * O radar precisa estar dentro do cone à frente.
+     * O radar precisa estar dentro de um corredor à frente.
      *
-     * Muito perto o rumo até o alvo fica instável — um metro de erro do GPS
-     * gira o ângulo dezenas de graus. Dentro do raio iminente aceita qualquer
-     * ângulo, senão o aviso final some justo quando mais importa.
+     * A margem em metros barra marginal e via paralela sem ficar mais frouxa
+     * conforme o radar se afasta, como acontecia com o cone angular. Numa
+     * curva, a tangente pode adiar o primeiro aviso; dentro do raio iminente
+     * aceita qualquer geometria para o aviso final nunca sumir.
      */
     private fun estaAFrente(fixo: Fixo, radar: Radar, distancia: Double): Boolean {
         if (distancia <= config.metrosIminente) return true
-        val rumoAteRadar = Geo.rumo(fixo.lat, fixo.lon, radar.lat, radar.lon)
-        return Geo.diferencaAngular(fixo.rumo, rumoAteRadar) <= config.coneFrenteGraus
+        if (!fixo.rumoConfiavel) return true
+
+        val projecao = Geo.projeta(fixo.lat, fixo.lon, fixo.rumo, radar.lat, radar.lon)
+        if (projecao.avancoM <= 0.0) return false
+        val meiaLarguraM = config.margemCorredorM +
+            config.aberturaCorredor * projecao.avancoM
+        if (abs(projecao.desvioM) > meiaLarguraM) return false
+
+        if (radar.temEixo) {
+            val paraleloAoEixo = minOf(
+                Geo.diferencaAngular(fixo.rumo, radar.eixo.toDouble()),
+                Geo.diferencaAngular(fixo.rumo, radar.eixo + 180.0),
+            )
+            if (paraleloAoEixo > config.toleranciaEixoGraus) return false
+        }
+        return true
     }
 
     /** Se o radar declara o sentido que fiscaliza, o carro tem que ir junto. */
     private fun sentidoCoerente(fixo: Fixo, radar: Radar): Boolean {
-        if (!radar.temSentido) return true
+        if (!fixo.rumoConfiavel || !radar.temSentido) return true
         return Geo.diferencaAngular(fixo.rumo, radar.sentido.toDouble()) <=
             config.toleranciaSentidoGraus
     }

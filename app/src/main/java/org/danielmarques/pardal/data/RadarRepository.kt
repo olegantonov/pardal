@@ -145,7 +145,7 @@ class RadarRepository(private val contexto: Context) {
         return radares
     }
 
-    /** id,lat,lon,limite,sentido,tipo,fonte,validade */
+    /** id,lat,lon,limite,sentido,tipo,fonte,validade,eixo */
     private fun converte(linha: String): Radar? {
         val c = linha.split(',')
         if (c.size < 7) return null
@@ -160,6 +160,7 @@ class RadarRepository(private val contexto: Context) {
             tipo = c[5],
             fonte = c[6],
             validade = c.getOrElse(7) { "" },
+            eixo = c.getOrElse(8) { "" }.toIntOrNull() ?: Radar.EIXO_DESCONHECIDO,
         )
     }
 

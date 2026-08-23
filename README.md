@@ -24,16 +24,18 @@ Os limiares são **em tempo, não em distância**. A 100 km/h, 500 m são 18
 segundos; a 40 km/h, são 45 segundos. Um limiar fixo em metros ou chega tarde
 na estrada ou vira ruído na cidade.
 
-Só alerta com o carro acima de 15 km/h e com o radar dentro de um cone de 40°
-à frente — radar da pista de trás ou de rua paralela não dispara.
+Só alerta com o carro acima de 15 km/h e com o radar dentro de um corredor à
+frente. A meia largura é de 25 m junto ao carro e cresce 6 cm por metro — a
+300 m, uma marginal 50 m ao lado já fica fora. O eixo da via no OSM e o sentido
+disponível também filtram rua transversal e pista contrária.
 
 ## A base de dados
 
-10.385 radares, montados a partir de três fontes oficiais e complementares:
+10.415 radares, montados a partir de três fontes oficiais e complementares:
 
 | Fonte | O que entrega | Cobertura |
 |---|---|---|
-| [OpenStreetMap](https://www.openstreetmap.org) | coordenada e limite | 9.171 radares, o único com geometria urbana |
+| [OpenStreetMap](https://www.openstreetmap.org) | coordenada, limite e geometria da via | 9.201 radares, o único com geometria urbana |
 | [DNIT / PNCV](https://servicos.dnit.gov.br/dadosabertos/dataset/controle-de-velocidade) | coordenada oficial | 1.774 radares de rodovia federal |
 | [INMETRO / PSIE](https://psie.inmetro.gov.br) | velocidade fiscalizada, sentido, **validade da aferição** | 35.330 medidores em 26 UFs |
 
@@ -123,8 +125,8 @@ adb push maparadar.csv /sdcard/Android/data/org.danielmarques.pardal/files/impor
 ```
 
 Reabra o app. O importado tem precedência; o que ele não cobre continua vindo da
-base pública. Com o export completo do MapaRadar o banco vai de 10.385 para
-23.699 radares.
+base pública. Com o export completo do MapaRadar o banco fica com cerca de 23,7
+mil radares.
 
 O formato aceito é o CSV de POI usado por esses exportadores e pela maioria dos
 aparelhos de GPS — `longitude,latitude,Descrição - 60 kmh@60`. A ordem das

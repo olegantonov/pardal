@@ -7,6 +7,7 @@ import org.danielmarques.pardal.alert.Geo
 import org.danielmarques.pardal.alert.Nivel
 import org.danielmarques.pardal.alert.ProximityEngine
 import org.danielmarques.pardal.data.Radar
+import kotlin.math.abs
 import kotlin.math.cos
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,16 +38,26 @@ class ProximityEngineTest {
         rumo: Double = 0.0,
         velocidadeKmh: Double = 60.0,
         instanteMs: Long = 0L,
-    ) = Fixo(lat, lon, rumo, kmh(velocidadeKmh), instanteMs)
+        rumoConfiavel: Boolean = true,
+    ) = Fixo(lat, lon, rumo, kmh(velocidadeKmh), instanteMs, rumoConfiavel)
 
     private fun radar(
         lat: Double,
         lon: Double = baseLon,
         limite: Int = 60,
         sentido: Int = Radar.SENTIDO_DESCONHECIDO,
+        eixo: Int = Radar.EIXO_DESCONHECIDO,
         id: String = "r1",
         validade: String = "",
-    ) = Radar(id = id, lat = lat, lon = lon, limite = limite, sentido = sentido, validade = validade)
+    ) = Radar(
+        id = id,
+        lat = lat,
+        lon = lon,
+        limite = limite,
+        sentido = sentido,
+        validade = validade,
+        eixo = eixo,
+    )
 
     // ---------------------------------------------------------------- básico
 
@@ -89,11 +100,68 @@ class ProximityEngineTest {
     }
 
     @Test
-    fun `radar lateral fora do cone nao gera alerta`() {
+    fun `radar lateral fora do corredor nao gera alerta`() {
         val motor = ProximityEngine()
-        // 250 m a leste, carro indo ao norte: rumo até o radar é 90°, fora do cone de 40°.
+        // 250 m a leste, carro indo ao norte: muito longe da trajetória.
         val alertas = motor.avaliar(fixo(rumo = 0.0), listOf(radar(base, aoLeste(250.0))))
         assertTrue("rua paralela não pode disparar", alertas.isEmpty())
+    }
+
+    @Test
+    fun `marginal dentro do cone antigo mas fora do corredor nao gera alerta`() {
+        val motor = ProximityEngine()
+        // A 300 m à frente e 50 m ao lado, o ângulo é só 9,5° e passava no
+        // cone antigo. O corredor tem 43 m de meia largura nessa distância.
+        val alvo = radar(aoNorte(300.0), aoLeste(50.0))
+        assertTrue(motor.avaliar(fixo(), listOf(alvo)).isEmpty())
+    }
+
+    @Test
+    fun `eixo da via transversal filtra radar na esquina`() {
+        val motor = ProximityEngine()
+        val transversal = radar(aoNorte(250.0), eixo = 90)
+        assertTrue(motor.avaliar(fixo(rumo = 0.0), listOf(transversal)).isEmpty())
+    }
+
+    @Test
+    fun `eixo aceita os dois sentidos da mesma via`() {
+        val paraNorte = radar(aoNorte(250.0), eixo = 0)
+        assertEquals(1, ProximityEngine().avaliar(fixo(rumo = 0.0), listOf(paraNorte)).size)
+
+        val paraSul = radar(aoNorte(-250.0), eixo = 0)
+        assertEquals(1, ProximityEngine().avaliar(fixo(rumo = 180.0), listOf(paraSul)).size)
+    }
+
+    @Test
+    fun `radar da propria via em curva ainda alerta no raio iminente`() {
+        val motor = ProximityEngine()
+        val alvo = radar(aoNorte(100.0), aoLeste(100.0), eixo = 0)
+
+        assertTrue(
+            "a tangente antes da curva pode adiar o primeiro aviso",
+            motor.avaliar(fixo(rumo = 0.0), listOf(alvo)).isEmpty(),
+        )
+
+        val dentroDaCurva = fixo(
+            lat = aoNorte(70.0),
+            lon = aoLeste(80.0),
+            rumo = 90.0,
+            instanteMs = 5_000,
+        )
+        val alertas = motor.avaliar(dentroDaCurva, listOf(alvo))
+        assertEquals("o aviso final não pode sumir numa curva", 1, alertas.size)
+        assertEquals(Nivel.IMINENTE, alertas[0].nivel)
+    }
+
+    @Test
+    fun `rumo nao confiavel nao filtra por frente sentido ou eixo`() {
+        val motor = ProximityEngine()
+        val alvo = radar(aoNorte(-200.0), sentido = 180, eixo = 90)
+        val alertas = motor.avaliar(
+            fixo(rumo = 0.0, rumoConfiavel = false),
+            listOf(alvo),
+        )
+        assertEquals("na dúvida, a distância prevalece", 1, alertas.size)
     }
 
     // ------------------------------------------------------------- distâncias
@@ -257,5 +325,27 @@ class GeoTest {
         assertEquals("350° e 10° distam 20°, não 340°", 20.0, Geo.diferencaAngular(350.0, 10.0), 0.01)
         assertEquals(180.0, Geo.diferencaAngular(0.0, 180.0), 0.01)
         assertEquals(0.0, Geo.diferencaAngular(42.0, 42.0), 0.01)
+    }
+
+    @Test
+    fun `projecao separa avanco e desvio lateral`() {
+        val lat = -15.80
+        val lon = -47.90
+        val alvoLat = lat + 100.0 / 111_320.0
+        val alvoLon = lon + 25.0 / (111_320.0 * cos(Math.toRadians(lat)))
+
+        val paraNorte = Geo.projeta(lat, lon, 0.0, alvoLat, alvoLon)
+        assertEquals(100.0, paraNorte.avancoM, 1.0)
+        assertEquals(25.0, paraNorte.desvioM, 1.0)
+
+        val paraLeste = Geo.projeta(lat, lon, 90.0, alvoLat, alvoLon)
+        assertEquals(25.0, paraLeste.avancoM, 1.0)
+        assertEquals(100.0, abs(paraLeste.desvioM), 1.0)
+    }
+
+    @Test
+    fun `projecao marca alvo atras com avanco negativo`() {
+        val projecao = Geo.projeta(-15.80, -47.90, 0.0, -15.81, -47.90)
+        assertTrue(projecao.avancoM < 0.0)
     }
 }

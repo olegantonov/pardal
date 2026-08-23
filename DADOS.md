@@ -5,7 +5,7 @@
 ### OpenStreetMap — geometria
 
 Consulta Overpass por `node[highway=speed_camera]` e `node[enforcement=maxspeed]`
-no Brasil. **9.171 nós**, dos quais 8.201 (89%) têm `maxspeed`.
+no Brasil. **9.201 nós**, dos quais 8.219 (89%) têm `maxspeed`.
 
 É a única fonte com coordenada de radar urbano, e por isso é a espinha
 geométrica do banco.
@@ -62,23 +62,25 @@ Onde o DNIT tem coordenada e o OSM também, a do DNIT prevalece.
 
 O endereço urbano do INMETRO é texto livre e irregular
 (`VIA MN2 QNM 07 CONJ. A LT. 46 - CEILANDIA`, `GO-210, KM 410+234M`), sem
-coordenada. Cruzá-lo com o OSM exigiria descobrir o nome da via de cada nó por
-uma consulta extra ao Overpass e depois casar por similaridade textual — com
-taxa de erro que não dá para aceitar sem validação.
+coordenada. O pipeline já conhece a via de cada nó para determinar seu eixo,
+mas cruzar esses endereços com nomes e números do OSM ainda exigiria casamento
+por similaridade textual — com taxa de erro que não dá para aceitar sem
+validação.
 
 **Enquanto isso não é feito, o radar de cidade usa o `maxspeed` do
 OpenStreetMap.** Cerca de 30 mil registros do INMETRO ficam sem uso.
 
-### Limitação conhecida: sentido quase nunca é conhecido
+### Limitação conhecida: sentido ainda é parcial
 
-O OSM tem `direction` em 3 de 273 radares do DF. O `Sentido` do INMETRO existe,
-mas metade vem como `CRESCENTE`/`DECRESCENTE`, que depende de saber o sentido de
-crescimento da rodovia — informação que não temos. Só os cardeais
-(`NORTE/SUL`, `OESTE/LESTE`) viram graus: **596 radares** de 10.385.
+O pipeline combina, nesta ordem, a tag `direction` do radar, relações
+`type=enforcement`, a mão única da via e `forward`/`backward` relativos ao eixo
+do OSM. Com isso, **7.022 dos 10.415 radares (67,4%)** têm sentido conhecido e
+**8.520 (81,8%)** têm ao menos o eixo da via.
 
-Para o resto, a filtragem de sentido é puramente geométrica, pelo cone de 40° à
-frente do carro. Em pista dupla estreita isso pode gerar alerta da mão
-contrária.
+O eixo sem sentido serve para rejeitar uma rua transversal, mas não distingue
+as duas mãos. Nos demais casos, o app usa o corredor projetado à frente do
+carro; em pista dupla estreita sem sentido conhecido ainda pode haver alerta da
+mão contrária.
 
 ### Sobre a aferição vencida
 

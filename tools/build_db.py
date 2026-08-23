@@ -8,9 +8,9 @@ Estratégia, e o porquê de cada peça:
           tem endereço em texto — por isso só casa onde o texto é estruturado,
           que é o eixo BR + km.
 
-O cruzamento urbano (INMETRO x OSM por nome de via) fica para a v2: exige uma
-consulta extra ao Overpass para descobrir a via de cada radar e tem taxa de erro
-alta demais para entrar sem validação.
+O cruzamento urbano (INMETRO x OSM por nome de via) fica para a v2: o endereço
+livre do INMETRO exige casamento textual e tem taxa de erro alta demais para
+entrar sem validação.
 
 Saídas: radares.csv.gz, manifest.json e relatorio.md.
 """
@@ -22,6 +22,7 @@ import gzip
 import hashlib
 import io
 import json
+import math
 import pathlib
 import re
 import sys
@@ -31,6 +32,7 @@ from datetime import date, datetime
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from fontes import (  # noqa: E402
+    EIXO_DESCONHECIDO,
     LIMITE_DESCONHECIDO,
     SENTIDO_DESCONHECIDO,
     TIPO_FIXO,
@@ -48,7 +50,19 @@ from fontes import (  # noqa: E402
 RAIO_DEDUPE_M = 60.0
 # Tolerância no casamento DNIT x INMETRO por quilometragem.
 TOLERANCIA_KM = 0.15
-CABECALHO = ["id", "lat", "lon", "limite", "sentido", "tipo", "fonte", "validade"]
+CABECALHO = [
+    "id", "lat", "lon", "limite", "sentido", "tipo", "fonte", "validade", "eixo"
+]
+_VIAS_NAO_MOTORIZADAS = {
+    "bridleway",
+    "corridor",
+    "cycleway",
+    "footway",
+    "path",
+    "pedestrian",
+    "platform",
+    "steps",
+}
 
 
 # --------------------------------------------------------------------------
@@ -92,23 +106,201 @@ def _sentido_osm(tags: dict) -> int:
     return SENTIDO_DESCONHECIDO
 
 
+def _rumo(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dl = math.radians(lon2 - lon1)
+    y = math.sin(dl) * math.cos(p2)
+    x = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)
+    return (math.degrees(math.atan2(y, x)) + 360.0) % 360.0
+
+
+def _diferenca_angular(a: float, b: float) -> float:
+    diferenca = abs((a - b) % 360.0)
+    return 360.0 - diferenca if diferenca > 180.0 else diferenca
+
+
+def _diferenca_eixo(a: float, b: float) -> float:
+    diferenca = abs((a - b) % 180.0)
+    return 180.0 - diferenca if diferenca > 90.0 else diferenca
+
+
+def _media_rumos(rumos: list[float], tolerancia: float = 30.0) -> int:
+    if not rumos:
+        return SENTIDO_DESCONHECIDO
+    x = sum(math.cos(math.radians(r)) for r in rumos)
+    y = sum(math.sin(math.radians(r)) for r in rumos)
+    if math.hypot(x, y) < 0.5:
+        return SENTIDO_DESCONHECIDO
+    media = (math.degrees(math.atan2(y, x)) + 360.0) % 360.0
+    if any(_diferenca_angular(media, r) > tolerancia for r in rumos):
+        return SENTIDO_DESCONHECIDO
+    return round(media) % 360
+
+
+def _media_eixos(eixos: list[float], tolerancia: float = 30.0) -> int:
+    if not eixos:
+        return EIXO_DESCONHECIDO
+    x = sum(math.cos(math.radians(2 * e)) for e in eixos)
+    y = sum(math.sin(math.radians(2 * e)) for e in eixos)
+    if math.hypot(x, y) < 0.5:
+        return EIXO_DESCONHECIDO
+    media = (math.degrees(math.atan2(y, x)) / 2.0) % 180.0
+    if any(_diferenca_eixo(media, e) > tolerancia for e in eixos):
+        return EIXO_DESCONHECIDO
+    return round(media) % 180
+
+
+def _rumo_via_no(via: dict, no_id: int, nos: dict[int, tuple[float, float]]) -> float | None:
+    referencias = via.get("nodes", [])
+    try:
+        i = referencias.index(no_id)
+    except ValueError:
+        return None
+
+    if len(referencias) < 2:
+        return None
+    anterior = referencias[i - 1] if i > 0 else referencias[i]
+    seguinte = referencias[i + 1] if i + 1 < len(referencias) else referencias[i]
+    if anterior == seguinte or anterior not in nos or seguinte not in nos:
+        return None
+    lat1, lon1 = nos[anterior]
+    lat2, lon2 = nos[seguinte]
+    return _rumo(lat1, lon1, lat2, lon2)
+
+
+def _sentidos_relacoes(
+    radar_id: int,
+    radar_coord: tuple[float, float],
+    relacoes: list[dict],
+    nos: dict[int, tuple[float, float]],
+    radar_esta_em_via: bool,
+) -> list[float]:
+    sentidos = []
+    for relacao in relacoes:
+        tags = relacao.get("tags", {})
+        fiscalizacoes = {
+            valor.strip() for valor in str(tags.get("enforcement", "")).split(";")
+        }
+        if tags.get("type") != "enforcement" or "maxspeed" not in fiscalizacoes:
+            continue
+        membros = relacao.get("members", [])
+        if not any(
+            m.get("type") == "node" and m.get("ref") == radar_id and
+            m.get("role") == "device"
+            for m in membros
+        ):
+            continue
+        origens = [
+            nos[m["ref"]] for m in membros
+            if m.get("type") == "node" and m.get("role") == "from" and m.get("ref") in nos
+        ]
+        destinos = [
+            nos[m["ref"]] for m in membros
+            if m.get("type") == "node" and m.get("role") == "to" and m.get("ref") in nos
+        ]
+        if not destinos and radar_esta_em_via:
+            destinos = [radar_coord]
+        for origem in origens:
+            for destino in destinos:
+                if origem != destino:
+                    sentidos.append(_rumo(*origem, *destino))
+    return sentidos
+
+
 def carrega_osm(caminho: pathlib.Path) -> list[Radar]:
     dados = json.loads(caminho.read_text(encoding="utf-8"))
+    elementos = dados["elements"]
+    nos = {
+        el["id"]: (float(el["lat"]), float(el["lon"]))
+        for el in elementos
+        if el.get("type") == "node" and "lat" in el and "lon" in el
+    }
+    vias = [
+        el for el in elementos
+        if el.get("type") == "way" and
+        el.get("tags", {}).get("highway") and
+        el.get("tags", {}).get("highway") not in _VIAS_NAO_MOTORIZADAS
+    ]
+    vias_por_no: dict[int, list[dict]] = {}
+    for via in vias:
+        for no_id in via.get("nodes", []):
+            vias_por_no.setdefault(no_id, []).append(via)
+    relacoes_por_no: dict[int, list[dict]] = {}
+    for relacao in (el for el in elementos if el.get("type") == "relation"):
+        for membro in relacao.get("members", []):
+            if membro.get("type") == "node":
+                relacoes_por_no.setdefault(membro.get("ref"), []).append(relacao)
+
     radares = []
-    for el in dados["elements"]:
+    for el in elementos:
         if el.get("type") != "node" or "lat" not in el:
             continue
         tags = el.get("tags", {})
+        if tags.get("highway") != "speed_camera" and tags.get("enforcement") != "maxspeed":
+            continue
+
+        vias_e_rumos = [
+            (via, rumo) for via in vias_por_no.get(el["id"], [])
+            if (rumo := _rumo_via_no(via, el["id"], nos)) is not None
+        ]
+        eixo = _media_eixos([rumo % 180.0 for _, rumo in vias_e_rumos])
+
+        sentido = _sentido_osm(tags)
+        sentidos_relacoes = _sentidos_relacoes(
+            el["id"],
+            nos[el["id"]],
+            relacoes_por_no.get(el["id"], []),
+            nos,
+            bool(vias_e_rumos),
+        )
+        sentido_relacao = _media_rumos(sentidos_relacoes)
+        if sentido == SENTIDO_DESCONHECIDO and sentido_relacao != SENTIDO_DESCONHECIDO:
+            sentido = sentido_relacao
+        if eixo == EIXO_DESCONHECIDO and sentidos_relacoes:
+            eixo = _media_eixos([rumo % 180.0 for rumo in sentidos_relacoes])
+
+        if sentido == SENTIDO_DESCONHECIDO and eixo != EIXO_DESCONHECIDO:
+            sentidos_mao_unica = []
+            todas_mao_unica = bool(vias_e_rumos)
+            for via, rumo in vias_e_rumos:
+                oneway = str(via.get("tags", {}).get("oneway", "")).lower()
+                if oneway in ("yes", "1", "true"):
+                    sentidos_mao_unica.append(rumo)
+                elif oneway == "-1":
+                    sentidos_mao_unica.append((rumo + 180.0) % 360.0)
+                else:
+                    todas_mao_unica = False
+            if todas_mao_unica:
+                sentido = _media_rumos(sentidos_mao_unica)
+
+        direcao_relativa = str(
+            tags.get("direction") or tags.get("camera:direction") or ""
+        ).strip().lower()
+        if sentido == SENTIDO_DESCONHECIDO and len(vias_e_rumos) == 1:
+            rumo_via = vias_e_rumos[0][1]
+            if direcao_relativa == "forward":
+                sentido = round(rumo_via) % 360
+            elif direcao_relativa == "backward":
+                sentido = round(rumo_via + 180.0) % 360
+
+        # Se a fonte de maior precedência contradiz a geometria, manter as duas
+        # criaria um filtro impossível de satisfazer. O sentido continua sendo
+        # útil sozinho; o eixo ambíguo é que não pode calar um alerta.
+        if sentido != SENTIDO_DESCONHECIDO and eixo != EIXO_DESCONHECIDO:
+            if _diferenca_eixo(sentido, eixo) > 30.0:
+                eixo = EIXO_DESCONHECIDO
+
         radares.append(
             Radar(
                 id=f"osm-{el['id']}",
                 lat=float(el["lat"]),
                 lon=float(el["lon"]),
                 limite=_limite_osm(tags),
-                sentido=_sentido_osm(tags),
+                sentido=sentido,
                 tipo=_tipo_osm(tags),
                 fonte="osm",
                 fontes={"osm"},
+                eixo=eixo,
             )
         )
     return radares
@@ -345,6 +537,10 @@ def funde(osm: list[Radar], dnit: list[Radar],
                 alvo.limite = r.limite
             if r.sentido != SENTIDO_DESCONHECIDO:
                 alvo.sentido = r.sentido
+                if alvo.eixo != EIXO_DESCONHECIDO and (
+                    _diferenca_eixo(alvo.sentido, alvo.eixo) > 30.0
+                ):
+                    alvo.eixo = EIXO_DESCONHECIDO
             if r.validade:
                 alvo.validade = r.validade
             alvo.fontes |= r.fontes
@@ -374,7 +570,7 @@ def escreve(radares: list[Radar], saida: pathlib.Path, contagem: Counter,
     for r in radares:
         escritor.writerow([
             r.id, f"{r.lat:.6f}", f"{r.lon:.6f}", r.limite, r.sentido,
-            r.tipo, r.fonte, r.validade,
+            r.tipo, r.fonte, r.validade, r.eixo,
         ])
     bruto = buffer.getvalue().encode("utf-8")
 
@@ -403,6 +599,8 @@ def escreve(radares: list[Radar], saida: pathlib.Path, contagem: Counter,
 
     pct = 100 * com_limite / len(radares) if radares else 0
     validos = sum(1 for r in radares if r.validade)
+    com_sentido = sum(1 for r in radares if r.sentido != SENTIDO_DESCONHECIDO)
+    com_eixo = sum(1 for r in radares if r.eixo != EIXO_DESCONHECIDO)
     hoje = date.today().isoformat()
     vencidos = sum(1 for r in radares if r.validade and r.validade < hoje)
     reprovados = sum(1 for m in inmetro if m.resultado == "REPROVADO")
@@ -416,6 +614,7 @@ def escreve(radares: list[Radar], saida: pathlib.Path, contagem: Counter,
         "",
         f"- **{len(radares)}** radares no banco",
         f"- **{com_limite}** com velocidade conhecida ({pct:.1f}%)",
+        f"- **{com_sentido}** com sentido conhecido e **{com_eixo}** com eixo da via",
         f"- **{validos}** com data de aferição do INMETRO, dos quais **{vencidos}** vencidas",
         f"- {csv_gz.stat().st_size / 1024:.0f} KB comprimido, sha256 `{sha[:16]}…`",
         "",

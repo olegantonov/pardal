@@ -13,9 +13,12 @@ data class Radar(
     val fonte: String = "",
     /** Validade da aferição do INMETRO em ISO-8601, ou vazio se desconhecida. */
     val validade: String = "",
+    /** Eixo da via em graus 0..179, sem distinguir as duas mãos. */
+    val eixo: Int = EIXO_DESCONHECIDO,
 ) {
     val temLimite: Boolean get() = limite != LIMITE_DESCONHECIDO
     val temSentido: Boolean get() = sentido != SENTIDO_DESCONHECIDO
+    val temEixo: Boolean get() = eixo != EIXO_DESCONHECIDO
 
     /**
      * Aferição vencida na data informada. Radar sem data conhecida não conta
@@ -27,5 +30,6 @@ data class Radar(
     companion object {
         const val LIMITE_DESCONHECIDO = 0
         const val SENTIDO_DESCONHECIDO = -1
+        const val EIXO_DESCONHECIDO = -1
     }
 }

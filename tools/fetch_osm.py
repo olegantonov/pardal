@@ -25,8 +25,15 @@ area["ISO3166-1"="BR"][admin_level=2]->.br;
 (
   node["highway"="speed_camera"](area.br);
   node["enforcement"="maxspeed"](area.br);
+)->.radares;
+(
+  .radares;
+  way(bn.radares);
+  rel(bn.radares)["type"="enforcement"];
 );
 out body;
+>;
+out skel qt;
 """
 
 
@@ -65,11 +72,11 @@ def main() -> None:
 
     if destino.exists() and not args.forcar:
         dados = json.loads(destino.read_text(encoding="utf-8"))
-        print(f"cache: {len(dados['elements'])} nós em {destino}")
+        print(f"cache: {len(dados['elements'])} elementos em {destino}")
         return
 
     dados = baixar(destino)
-    print(f"OSM: {len(dados['elements'])} nós salvos em {destino}")
+    print(f"OSM: {len(dados['elements'])} elementos salvos em {destino}")
 
 
 if __name__ == "__main__":

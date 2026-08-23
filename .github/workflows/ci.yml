@@ -21,6 +21,9 @@ jobs:
       - name: Testes de unidade
         run: ./gradlew test --console=plain
 
+      - name: Testes do pipeline de dados
+        run: python3 -m unittest discover -s tools -p 'test_*.py' -v
+
       - name: Build de debug
         run: ./gradlew assembleDebug --console=plain
 

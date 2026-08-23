@@ -185,13 +185,19 @@ class PardalService : Service(), LocationListener {
 
     override fun onLocationChanged(local: Location) {
         if (replay != null) return // durante o replay o GPS real é ignorado
+        val velocidade = if (local.hasSpeed()) local.speed.toDouble() else 0.0
+        val rumoConfiavel = local.hasBearing() && local.hasSpeed() &&
+            velocidade >= VELOCIDADE_MINIMA_RUMO_MS &&
+            local.hasBearingAccuracy() &&
+            local.bearingAccuracyDegrees <= PRECISAO_MAXIMA_RUMO_GRAUS
         processa(
             Fixo(
                 lat = local.latitude,
                 lon = local.longitude,
                 rumo = if (local.hasBearing()) local.bearing.toDouble() else estado.ultimoRumo,
-                velocidade = if (local.hasSpeed()) local.speed.toDouble() else 0.0,
+                velocidade = velocidade,
                 instanteMs = SystemClock.elapsedRealtime(),
+                rumoConfiavel = rumoConfiavel,
             ),
             simulado = false,
         )
@@ -347,6 +353,8 @@ class PardalService : Service(), LocationListener {
         private const val CANAL = "pardal.servico"
         private const val ID_NOTIFICACAO = 1
         private const val INTERVALO_MS = 1000L
+        private const val VELOCIDADE_MINIMA_RUMO_MS = 15.0 / 3.6
+        private const val PRECISAO_MAXIMA_RUMO_GRAUS = 15.0f
 
         /** Alcance em que o app oferece preencher o limite de um ponto próprio. */
         private const val RAIO_PEDE_LIMITE_M = 400.0

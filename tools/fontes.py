@@ -20,6 +20,7 @@ TIPO_MOVEL = "movel"
 
 LIMITE_DESCONHECIDO = 0
 SENTIDO_DESCONHECIDO = -1
+EIXO_DESCONHECIDO = -1
 
 
 @dataclass
@@ -34,6 +35,8 @@ class Radar:
     tipo: str = TIPO_FIXO
     fonte: str = ""
     validade: str = ""
+    # Orientação da via em 0..179, sem distinguir as duas mãos.
+    eixo: int = EIXO_DESCONHECIDO
     # Campos auxiliares que não vão para o CSV, só ajudam no cruzamento.
     uf: str = ""
     municipio: str = ""
