@@ -4,42 +4,84 @@ Notas de engenharia reversa feitas na DiLink 3.0 do Dolphin Mini (Android 10,
 build `BYD-AUTO/DiLink3.0/DiLink3.0:10/QKQ1.210910.001`). Valem para qualquer
 app de terceiro nessa central, não só para o Pardal.
 
-## `ssc_skip`: o ROM descarta o autostart de app de terceiro
+## `ssc_skip`: existe uma tela nativa que controla isso
 
-O framework da BYD tem um filtro que aparece no logcat como `ssc_skip`. Ele
-intercepta três caminhos:
+O framework da BYD filtra o autostart de app de terceiro e loga como `ssc_skip`.
+O sufixo `ignored !!!` é o descarte de fato:
 
 ```
 BroadcastQueue: ssc_skip reciever for uid 10079 name = org.danielmarques.pardal,
                 broadcast=android.intent.action.BOOT_COMPLETED
 BroadcastQueue: ssc_skip reciever for uid 10079 name = org.danielmarques.pardal ignored !!!
-ssc_skip: bindServiceLocked 1000 want to bind 10079 package org.danielmarques.pardal ignored !!!
-ActivityManager: ssc_skip startServiceLocked ...
 ```
 
-O sufixo `ignored !!!` é o descarte de fato. Num boot limpo ele atingiu
-`com.google.android.googlequicksearchbox`, `com.iternio.abrpapp`,
-`com.aurora.store` e este app.
+**Não é uma trava do ROM: é uma preferência do usuário, e a central tem tela
+para ela.**
 
-### O que foi testado e **não** resolve
+```
+adb shell am start -n com.byd.appstartmanagement/.frame.AppStartManagement
+```
+
+A tela se chama **"Desativar Inicialização Automática"** e lista todos os apps
+com um interruptor. O rótulo é literal: **`LIG` quer dizer "inicialização
+automática desativada"**, ou seja, o app é bloqueado. Quem deve subir sozinho
+fica em **`DESL`**.
+
+Isso explica por que `com.overdrive.app` sempre passou pelo filtro — ele estava
+(e está) em `DESL`. Nunca houve truque no instalador dele. E os quatro apps que
+apareciam com `ignored !!!` no boot (Google, Aurora Store, ABRP e este app)
+estavam todos em `LIG`.
+
+### O mecanismo, para quem quiser conferir
+
+Desmontando `/system/framework/services.jar`, o trecho de `BroadcastQueue` é:
+
+```java
+if (isEnableFeature()                          // SystemProperties persist.sys.relatestart, default true
+    && isCallerOrTargetAppUID(uid)             // uid >= 10000, isto é, app de terceiro
+    && (!(isTargetAppSystemFlag(ai) || isCallerAppGranted(pkg))  // pkg != com.byd.media.autoplay
+        || isContainedByBlacklist(pkg))
+    && !isTargetAppEnabledStartedBy3rd(uid)    // <- é aqui que a tela entra
+    && !isContainedByWhitelist(pkg)) {
+    Slog.d("BroadcastQueue", "... ignored !!!");
+    skip = true;
+}
+```
+
+`isTargetAppEnabledStartedBy3rd(uid)` consulta um mapa `uid -> int` do
+`AppOpsDataCachedService`: valor `1` bloqueia, `0` ou ausente libera. O mapa
+persiste no provider `content://appops/settings` (servido por
+`com.byd.providers.appops`), e quem grava nele é a tela do
+`com.byd.appstartmanagement`, pelo binder `bg_datacache`
+(`android.os.IAppOpsDataCachedManager`).
+
+O mesmo filtro cobre `startServiceLocked`, `bindServiceLocked` e o start de
+content provider — por isso todos os outros caminhos falhavam junto.
+
+### O que não funciona (não repetir)
 
 | Tentativa | Resultado |
 |---|---|
-| `BOOT_COMPLETED` no manifesto | descartado com `ignored !!!` |
-| `MY_PACKAGE_REPLACED` (após atualização) | idem — o app fica parado até o próximo boot |
-| `JobScheduler` com `setPersisted(true)` | o job é aceito e aparece como `PERSISTED`, mas **não é restaurado** depois do reboot; some do `dumpsys jobscheduler` |
-| `AccessibilityService` (o truque do OverDrive) | o serviço é vinculado quando ligado com o aparelho já em uso, mas no boot o `bindServiceLocked` é bloqueado pelo `ssc_skip` |
-| `settings global ssc_whitelist` | não é o mecanismo do ROM; é configuração do próprio OverDrive |
-| `settings secure ssc_whitelist` | idem |
-| `dumpsys deviceidle whitelist +pacote` | é aceito e persiste, mas não afeta o `ssc_skip` |
+| `settings {global,secure} ssc_whitelist` | não é lido pelo framework; a string sequer existe no `services.jar` |
+| `dumpsys deviceidle whitelist +pacote` | persiste, mas não afeta o `ssc_skip` |
+| `JobScheduler` com `setPersisted(true)` | o job não é restaurado depois do reboot |
+| `AccessibilityService` | o `bindServiceLocked` cai no mesmo filtro |
+| `content query --uri content://appops/settings` | o provider não é exportado |
+| `service call bg_datacache ...` | `ACCESS_APPOPSDATA` é `signature`; só app do sistema |
+| `setprop persist.sys.relatestart false` | desligaria o filtro inteiro, mas SELinux nega ao shell |
 
-### O que ainda não sabemos
+### Ao investigar boot, aumente o buffer de log antes
 
-`com.overdrive.app` **passa** pelo filtro: nunca recebe `ignored !!!`, e seu
-serviço de acessibilidade é vinculado no boot. Os dois apps estão em
-`/data/app`, sem diferença de flags de instalação, e a string `overdrive` não
-aparece em `/system/framework/services.jar`. O critério que o ROM usa para
-distinguir os dois continua desconhecido.
+Os buffers vêm com 256 KiB: o `main` retém cerca de **um minuto** e o `system`
+cerca de duas horas. Ou seja, depois de uma viagem o log do boot já rotacionou e
+a ausência de uma linha não prova nada. Antes de reiniciar:
+
+```bash
+adb shell logcat -G 4M
+```
+
+Não persiste entre boots (`persist.logd.size` é negado ao shell), então
+reaplique a cada sessão.
 
 ## `location_mode` volta a zero a cada boot
 

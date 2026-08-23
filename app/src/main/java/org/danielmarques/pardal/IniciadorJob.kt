@@ -9,13 +9,13 @@ import android.content.Context
 import android.util.Log
 
 /**
- * Sobe o serviço no boot por um caminho que o ROM da BYD não bloqueia.
+ * Caminho redundante para subir o serviço no boot.
  *
- * A central descarta `BOOT_COMPLETED` para app de terceiro — o log do sistema
- * mostra `ssc_skip ... ignored !!!` para todos eles (Google, Aurora, ABRP e
- * este app). O `ssc_whitelist` de `settings global` não muda isso; é
- * configuração do OverDrive, não do ROM. O OverDrive contorna com um serviço
- * de acessibilidade, que exige o usuário habilitar à mão.
+ * A central pode descartar `BOOT_COMPLETED` para app de terceiro — o log mostra
+ * `ssc_skip ... ignored !!!`. Isso é a preferência "Desativar Inicialização
+ * Automática" (`com.byd.appstartmanagement`), que vem ligada de fábrica; com
+ * ela desligada para este app o `BootReceiver` já basta. Este job é o cinto de
+ * segurança para quando ela estiver ligada de novo.
  *
  * Um job persistido é restaurado pelo próprio JobSchedulerService na
  * inicialização, sem passar pela fila de broadcast — e, enquanto executa, o app

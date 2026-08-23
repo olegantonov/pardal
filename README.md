@@ -81,11 +81,17 @@ religa sozinho:
 adb shell pm grant org.danielmarques.pardal android.permission.WRITE_SECURE_SETTINGS
 ```
 
-**O autostart não funciona.** O ROM tem um filtro (`ssc_skip` no logcat) que
-descarta `BOOT_COMPLETED` de app de terceiro, não restaura job persistido do
-JobScheduler, e recusa o bind de serviço de acessibilidade durante o boot.
-Foram testados os quatro caminhos e nenhum passa — por enquanto **é preciso
-abrir o app uma vez por viagem**. Abrir já liga tudo.
+**O autostart vem bloqueado de fábrica.** O ROM filtra `BOOT_COMPLETED` de app
+de terceiro (`ssc_skip` no logcat), mas isso é uma preferência com tela própria,
+não uma trava. Abra:
+
+```bash
+adb shell am start -n com.byd.appstartmanagement/.frame.AppStartManagement
+```
+
+Na lista **"Desativar Inicialização Automática"**, deixe o Pardal em **`DESL`**
+— o rótulo é literal, `LIG` quer dizer autostart desativado. Feito isso o app
+sobe sozinho com o carro.
 
 O instalador de fábrica da DiLink também aborta qualquer instalação pela
 interface; é preciso ter substituído o `com.android.packageinstaller` (o
