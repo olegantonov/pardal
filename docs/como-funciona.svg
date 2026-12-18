@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="716" viewBox="0 0 960 716" role="img" aria-labelledby="titulo desc" font-family="Helvetica, Arial, sans-serif">
+  <title id="titulo">Como o Pardal funciona</title>
+  <desc id="desc">Fluxo em duas partes. Na base de radares, o script build_db.py cruza OpenStreetMap, DNIT e INMETRO e publica radares.csv.gz e manifest.json no release dados do GitHub. No carro, o Atualizador baixa essa base, o RadarRepository junta a base, o arquivo importado e os pontos do usuário, e o ProximityEngine usa o GPS para decidir quando tocar 1, 2 ou 3 bipes.</desc>
+  <defs>
+    <marker id="seta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#1C2022"/>
+    </marker>
+  </defs>
+
+  <rect x="1" y="1" width="958" height="714" rx="16" fill="#F4F5F3" stroke="#9AA19E" stroke-width="2"/>
+
+  <text x="32" y="46" font-size="22" font-weight="700" fill="#1C2022">Como o Pardal funciona</text>
+
+  <!-- Parte 1: base de radares -->
+  <text x="32" y="86" font-size="14" font-weight="700" fill="#3F4547">1. Base de radares (tools/ e workflow dados.yml, todo dia 3)</text>
+
+  <g font-size="13" fill="#3F4547">
+    <rect x="32" y="102" width="270" height="56" rx="8" fill="#FFFFFF" stroke="#4A5052" stroke-width="1.5"/>
+    <text x="48" y="125" font-size="15" font-weight="700" fill="#1C2022">OpenStreetMap</text>
+    <text x="48" y="145">coordenada, limite, eixo da via</text>
+
+    <rect x="32" y="170" width="270" height="56" rx="8" fill="#FFFFFF" stroke="#4A5052" stroke-width="1.5"/>
+    <text x="48" y="193" font-size="15" font-weight="700" fill="#1C2022">DNIT / PNCV</text>
+    <text x="48" y="213">coordenada oficial das federais</text>
+
+    <rect x="32" y="238" width="270" height="56" rx="8" fill="#FFFFFF" stroke="#4A5052" stroke-width="1.5"/>
+    <text x="48" y="261" font-size="15" font-weight="700" fill="#1C2022">INMETRO / PSIE</text>
+    <text x="48" y="281">velocidade, sentido, aferição</text>
+
+    <rect x="350" y="158" width="240" height="80" rx="8" fill="#FFFFFF" stroke="#4A5052" stroke-width="1.5"/>
+    <text x="366" y="183" font-size="15" font-weight="700" fill="#1C2022">build_db.py</text>
+    <text x="366" y="204">cruza as três fontes</text>
+    <text x="366" y="223">e escreve relatorio.md</text>
+
+    <rect x="640" y="158" width="288" height="80" rx="8" fill="#FFFFFF" stroke="#4A5052" stroke-width="1.5"/>
+    <text x="656" y="183" font-size="15" font-weight="700" fill="#1C2022">Release “dados” no GitHub</text>
+    <text x="656" y="204">radares.csv.gz e manifest.json</text>
+    <text x="656" y="223">com versão e sha256</text>
+  </g>
+
+  <g fill="none" stroke="#1C2022" stroke-width="1.75" marker-end="url(#seta)">
+    <path d="M302 130 H326 V186 H348"/>
+    <path d="M302 198 H348"/>
+    <path d="M302 266 H326 V210 H348"/>
+    <path d="M590 198 H638"/>
+    <path d="M784 238 V386"/>
+  </g>
+
+  <line x1="32" y1="322" x2="928" y2="322" stroke="#9AA19E" stroke-width="1.5" stroke-dasharray="6 6"/>
+
+  <!-- Parte 2: no carro -->
+  <text x="32" y="358" font-size="14" font-weight="700" fill="#3F4547">2. No carro (app Android, serviço em primeiro plano)</text>
+
+  <g font-size="13" fill="#3F4547">
+    <rect x="32" y="374" width="270" height="56" rx="8" fill="#FFFFFF" stroke="#4A5052" stroke-width="1.5"/>
+    <text x="48" y="397" font-size="15" font-weight="700" fill="#1C2022">radares.bin no APK</text>
+    <text x="48" y="417">base embutida, de reserva</text>
+
+    <rect x="32" y="442" width="270" height="56" rx="8" fill="#FFFFFF" stroke="#4A5052" stroke-width="1.5"/>
+    <text x="48" y="465" font-size="15" font-weight="700" fill="#1C2022">importar.csv (opcional)</text>
+    <text x="48" y="485">MapaRadar ou SCDB, uso pessoal</text>
+
+    <rect x="32" y="510" width="270" height="56" rx="8" fill="#FFFFFF" stroke="#4A5052" stroke-width="1.5"/>
+    <text x="48" y="533" font-size="15" font-weight="700" fill="#1C2022">Meus pontos</text>
+    <text x="48" y="553">RADAR AQUI e IGNORAR ESTE</text>
+
+    <rect x="350" y="430" width="240" height="80" rx="8" fill="#FFFFFF" stroke="#4A5052" stroke-width="1.5"/>
+    <text x="366" y="455" font-size="15" font-weight="700" fill="#1C2022">RadarRepository</text>
+    <text x="366" y="476">junta as fontes e monta</text>
+    <text x="366" y="495">o índice espacial em memória</text>
+
+    <rect x="640" y="388" width="288" height="98" rx="8" fill="#FFFFFF" stroke="#4A5052" stroke-width="1.5"/>
+    <text x="656" y="413" font-size="15" font-weight="700" fill="#1C2022">Atualizador</text>
+    <text x="656" y="434">no boot e uma vez por dia</text>
+    <text x="656" y="453">baixa, confere o sha256 e troca</text>
+    <text x="656" y="472">APK novo só com o carro parado</text>
+
+    <rect x="32" y="596" width="270" height="92" rx="8" fill="#FFFFFF" stroke="#4A5052" stroke-width="1.5"/>
+    <text x="48" y="621" font-size="15" font-weight="700" fill="#1C2022">GPS (LocationManager)</text>
+    <text x="48" y="642">uma leitura por segundo,</text>
+    <text x="48" y="661">sem Google Play Services</text>
+
+    <rect x="350" y="586" width="240" height="112" rx="8" fill="#FFFFFF" stroke="#4A5052" stroke-width="1.5"/>
+    <text x="366" y="611" font-size="15" font-weight="700" fill="#1C2022">ProximityEngine</text>
+    <text x="366" y="632">só acima de 15 km/h</text>
+    <text x="366" y="651">radar no corredor à frente</text>
+    <text x="366" y="670">e no sentido da via</text>
+
+    <rect x="640" y="586" width="288" height="112" rx="8" fill="#FFFFFF" stroke="#1C2022" stroke-width="2.5"/>
+    <text x="656" y="611" font-size="15" font-weight="700" fill="#1C2022">Bipes (AlertPlayer)</text>
+    <text x="656" y="632">20 s: 1 bipe · 10 s: 2 · 4 s: 3</text>
+    <text x="656" y="651">tom grave a mais de 7 km/h</text>
+    <text x="656" y="670">acima do limite do radar</text>
+  </g>
+
+  <g fill="none" stroke="#1C2022" stroke-width="1.75" marker-end="url(#seta)">
+    <path d="M302 402 H326 V458 H348"/>
+    <path d="M302 470 H348"/>
+    <path d="M302 538 H326 V482 H348"/>
+    <path d="M640 458 H592"/>
+    <path d="M470 510 V584"/>
+    <path d="M302 642 H348"/>
+    <path d="M590 642 H638"/>
+  </g>
+</svg>
