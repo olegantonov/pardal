@@ -57,13 +57,35 @@ def baixar(destino: pathlib.Path, tentativas: int = 3) -> dict:
             print(f"    falhou: {erro}", file=sys.stderr)
             # Overpass devolve 429/504 sob carga; esperar ajuda de verdade.
             time.sleep(30 * (tentativa + 1))
-    raise SystemExit(f"Overpass falhou em {tentativas} tentativas: {ultimo_erro}")
+    raise RuntimeError(f"Overpass falhou em {tentativas} tentativas: {ultimo_erro}")
+
+
+def da_reserva(base: str, destino: pathlib.Path) -> dict:
+    """Baixa a última consulta guardada (release `fonte-osm`).
+
+    O Overpass é um serviço voluntário e às vezes fica fora do ar. Com a cópia
+    guardada a rodada segue; a geometria fica com a data da última consulta
+    que deu certo.
+    """
+    url = base.rstrip("/") + "/osm.json"
+    req = urllib.request.Request(
+        url, headers={"User-Agent": "pardal/1.0 (github.com/olegantonov/pardal)"}
+    )
+    with urllib.request.urlopen(req, timeout=300) as resp:
+        conteudo = resp.read()
+    dados = json.loads(conteudo.decode("utf-8"))
+    destino.write_bytes(conteudo)
+    return dados
 
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--cache", default="cache", help="diretório de cache")
     p.add_argument("--forcar", action="store_true", help="rebaixa mesmo com cache")
+    p.add_argument(
+        "--reserva",
+        help="URL base da cópia guardada, usada se o Overpass não responder",
+    )
     args = p.parse_args()
 
     cache = pathlib.Path(args.cache)
@@ -75,8 +97,23 @@ def main() -> None:
         print(f"cache: {len(dados['elements'])} elementos em {destino}")
         return
 
-    dados = baixar(destino)
-    print(f"OSM: {len(dados['elements'])} elementos salvos em {destino}")
+    try:
+        dados = baixar(destino)
+        reserva = False
+    except RuntimeError as erro:
+        if not args.reserva:
+            raise SystemExit(str(erro)) from erro
+        print(f"{erro}; usando a cópia guardada", file=sys.stderr)
+        dados = da_reserva(args.reserva, destino)
+        reserva = True
+
+    carimbo = dados.get("osm3s", {}).get("timestamp_osm_base", "")
+    (cache / "osm.meta.json").write_text(
+        json.dumps({"reserva": reserva, "carimbo": carimbo}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    origem = "cópia guardada" if reserva else "Overpass"
+    print(f"OSM ({origem}, base de {carimbo}): {len(dados['elements'])} elementos salvos em {destino}")
 
 
 if __name__ == "__main__":

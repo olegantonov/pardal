@@ -24,7 +24,11 @@ jobs:
       - run: pip install pandas openpyxl
 
       - name: Baixar OpenStreetMap
-        run: python3 tools/fetch_osm.py --cache cache
+        # Se o Overpass não responder, usa a última consulta guardada na
+        # release `fonte-osm`.
+        run: >-
+          python3 tools/fetch_osm.py --cache cache
+          --reserva "https://github.com/${{ github.repository }}/releases/download/fonte-osm/"
 
       - name: Baixar DNIT
         # Se o portal do DNIT não responder, usa a última planilha guardada na
@@ -45,11 +49,18 @@ jobs:
         run: |
           python3 - <<'EOF'
           import json, pathlib
+          avisos = []
+          osm = json.loads(pathlib.Path("cache/osm.meta.json").read_text("utf-8"))
+          if osm.get("reserva"):
+              avisos.append("O Overpass não respondeu. Esta rodada usou a consulta "
+                            f"ao OpenStreetMap guardada, com base de {osm['carimbo']}.")
           m = json.loads(pathlib.Path("cache/dnit_pncv.meta.json").read_text("utf-8"))
           if m.get("reserva"):
+              avisos.append("O portal do DNIT não respondeu. Esta rodada usou a "
+                            f"planilha guardada: {m['nome']}.")
+          if avisos:
               with open("dados/relatorio.md", "a", encoding="utf-8") as f:
-                  f.write(f"\n> O portal do DNIT não respondeu. Esta rodada usou a "
-                          f"planilha guardada: {m['nome']}.\n")
+                  f.write("".join(f"\n> {a}\n" for a in avisos))
           EOF
           cat dados/relatorio.md >> "$GITHUB_STEP_SUMMARY"
 
@@ -80,3 +91,17 @@ jobs:
             --title "Planilha do DNIT (cópia de reserva)" \
             --notes "Última planilha do PNCV baixada do portal de dados abertos do DNIT. O workflow de dados usa esta cópia quando o portal não responde."
           gh release upload fonte-dnit cache/dnit_pncv.meta.json "cache/$arquivo" --clobber
+      - name: Guardar a consulta ao OpenStreetMap
+        # Atualiza a cópia de reserva só quando a consulta veio do Overpass.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if python3 -c "import json, sys; sys.exit(0 if json.load(open('cache/osm.meta.json', encoding='utf-8')).get('reserva') else 1)"; then
+            echo "A consulta veio da cópia guardada; nada a atualizar."
+            exit 0
+          fi
+          gh release view fonte-osm >/dev/null 2>&1 || gh release create fonte-osm \
+            --latest=false \
+            --title "Consulta ao OpenStreetMap (cópia de reserva)" \
+            --notes "Última consulta de radares ao Overpass que deu certo. O workflow de dados usa esta cópia quando o Overpass não responde."
+          gh release upload fonte-osm cache/osm.json cache/osm.meta.json --clobber
