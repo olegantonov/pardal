@@ -27,7 +27,11 @@ jobs:
         run: python3 tools/fetch_osm.py --cache cache
 
       - name: Baixar DNIT
-        run: python3 tools/fetch_dnit.py --cache cache
+        # Se o portal do DNIT não responder, usa a última planilha guardada na
+        # release `fonte-dnit`. O DNIT publica uma por semestre.
+        run: >-
+          python3 tools/fetch_dnit.py --cache cache
+          --reserva "https://github.com/${{ github.repository }}/releases/download/fonte-dnit/"
 
       - name: Baixar INMETRO
         # O robots.txt do PSIE pede Crawl-delay de 120 s. São 27 UFs, então
@@ -38,7 +42,16 @@ jobs:
         run: python3 tools/build_db.py --cache cache --saida dados
 
       - name: Resumo
-        run: cat dados/relatorio.md >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          python3 - <<'EOF'
+          import json, pathlib
+          m = json.loads(pathlib.Path("cache/dnit_pncv.meta.json").read_text("utf-8"))
+          if m.get("reserva"):
+              with open("dados/relatorio.md", "a", encoding="utf-8") as f:
+                  f.write(f"\n> O portal do DNIT não respondeu. Esta rodada usou a "
+                          f"planilha guardada: {m['nome']}.\n")
+          EOF
+          cat dados/relatorio.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publicar na tag `dados`
         env:
@@ -51,3 +64,19 @@ jobs:
             --title "Banco de radares — $(date -u +%Y-%m-%d)" \
             --notes-file dados/relatorio.md \
             dados/radares.csv.gz dados/manifest.json
+
+      - name: Guardar a planilha do DNIT
+        # Atualiza a cópia de reserva só quando a planilha veio do DNIT.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          arquivo=$(python3 -c "import json; m = json.load(open('cache/dnit_pncv.meta.json', encoding='utf-8')); print('' if m.get('reserva') else m['arquivo'])")
+          if [ -z "$arquivo" ]; then
+            echo "A planilha veio da cópia guardada; nada a atualizar."
+            exit 0
+          fi
+          gh release view fonte-dnit >/dev/null 2>&1 || gh release create fonte-dnit \
+            --latest=false \
+            --title "Planilha do DNIT (cópia de reserva)" \
+            --notes "Última planilha do PNCV baixada do portal de dados abertos do DNIT. O workflow de dados usa esta cópia quando o portal não responde."
+          gh release upload fonte-dnit cache/dnit_pncv.meta.json "cache/$arquivo" --clobber
