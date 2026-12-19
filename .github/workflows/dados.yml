@@ -38,9 +38,13 @@ jobs:
           --reserva "https://github.com/${{ github.repository }}/releases/download/fonte-dnit/"
 
       - name: Baixar INMETRO
-        # O robots.txt do PSIE pede Crawl-delay de 120 s. São 27 UFs, então
-        # leva quase uma hora — aceitável para uma rodada mensal.
-        run: python3 tools/fetch_inmetro.py --cache cache --espera 120
+        # O PSIE não aceita conexões do GitHub Actions: depois de duas
+        # tentativas sem resposta, as UFs saem da release `fonte-inmetro`.
+        # Se o site voltar a responder, o Crawl-delay de 120 s do robots.txt
+        # faz a rodada levar quase uma hora.
+        run: >-
+          python3 tools/fetch_inmetro.py --cache cache --espera 120
+          --reserva "https://github.com/${{ github.repository }}/releases/download/fonte-inmetro/"
 
       - name: Construir o banco
         run: python3 tools/build_db.py --cache cache --saida dados
@@ -58,6 +62,17 @@ jobs:
           if m.get("reserva"):
               avisos.append("O portal do DNIT não respondeu. Esta rodada usou a "
                             f"planilha guardada: {m['nome']}.")
+          ins = json.loads(pathlib.Path("cache/inmetro.meta.json").read_text("utf-8"))
+          if ins.get("reserva"):
+              datas = sorted({d for d in ins["carimbos_reserva"].values() if d})
+              quando = ""
+              if len(datas) == 1:
+                  quando = f", baixada em {datas[0]}"
+              elif datas:
+                  quando = f", baixada entre {datas[0]} e {datas[-1]}"
+              avisos.append("O site do INMETRO não respondeu para "
+                            f"{len(ins['reserva'])} UFs. Esta rodada usou a cópia "
+                            f"guardada{quando}: {', '.join(ins['reserva'])}.")
           if avisos:
               with open("dados/relatorio.md", "a", encoding="utf-8") as f:
                   f.write("".join(f"\n> {a}\n" for a in avisos))
@@ -105,3 +120,8 @@ jobs:
             --title "Consulta ao OpenStreetMap (cópia de reserva)" \
             --notes "Última consulta de radares ao Overpass que deu certo. O workflow de dados usa esta cópia quando o Overpass não responde."
           gh release upload fonte-osm cache/osm.json cache/osm.meta.json --clobber
+      - name: Guardar os arquivos do INMETRO
+        # Atualiza a cópia de reserva com as UFs que vieram do site.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh tools/guardar_inmetro.sh cache

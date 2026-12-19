@@ -179,6 +179,13 @@ Dois canais independentes, os dois em GitHub Releases:
 - **APK.** O app consulta a API de releases e instala pelo `PackageInstaller`.
   Ele só oferece a instalação com o carro parado.
 
+Cada fonte tem uma cópia de reserva numa release própria: `fonte-osm`,
+`fonte-dnit` e `fonte-inmetro`. Quando o Overpass, o portal do DNIT ou o PSIE
+não respondem, a rodada usa a cópia e avisa no relatório. Se faltar o arquivo de
+alguma UF do INMETRO, a rodada para e o app continua com o banco anterior. O
+PSIE não aceita conexões do GitHub Actions, então a cópia do INMETRO se renova à
+mão, de uma máquina que o site aceite (instruções em `tools/guardar_inmetro.sh`).
+
 O app verifica no boot e uma vez por dia, pelo 4G da central. Não precisa de
 Wi-Fi.
 
