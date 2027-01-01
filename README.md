@@ -176,8 +176,8 @@ Dois canais independentes, os dois em GitHub Releases:
   rodada, o que dá uma URL estável. O app lê o `manifest.json`, compara a
   versão, baixa, confere o sha256 e troca o arquivo por rename atômico. Um
   download interrompido não substitui o banco bom.
-- **APK.** O app consulta a API de releases e instala pelo `PackageInstaller`.
-  Ele só oferece a instalação com o carro parado.
+- **APK.** O app procura na API de releases a maior versão `v*` que tenha APK e
+  instala pelo `PackageInstaller`. Ele só oferece a instalação com o carro parado.
 
 Cada fonte tem uma cópia de reserva numa release própria: `fonte-osm`,
 `fonte-dnit` e `fonte-inmetro`. Quando o Overpass, o portal do DNIT ou o PSIE

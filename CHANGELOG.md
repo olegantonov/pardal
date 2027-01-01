@@ -9,8 +9,7 @@ As versões seguem as tags `v*` do repositório.
 
 ## [Não lançado]
 
-Mudanças que já estão na `main`, no pipeline de dados e na documentação. O app
-continua na versão 0.1.9.
+Mudanças que já estão na `main`. O último APK publicado continua sendo o 0.1.9.
 
 ### Adicionado
 
@@ -29,6 +28,10 @@ continua na versão 0.1.9.
 
 ### Corrigido
 
+- O app respondia que estava atualizado mesmo com versão nova publicada, porque
+  a release da base (`dados`) tomava a marca "latest" do GitHub. A rodada mensal
+  não toma mais a marca, e o app passa a procurar a maior versão `v*` que tenha
+  APK, sem depender dela.
 - A rodada mensal da base parava quando o portal do DNIT ou o Overpass não
   respondia. Agora usa a cópia guardada e segue.
 - Sem resposta do PSIE, a rodada de 2026-12-19 levou quase duas horas e publicou

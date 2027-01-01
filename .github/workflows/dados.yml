@@ -84,9 +84,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # A tag é reescrita a cada rodada de propósito: assim a URL de
-          # download que o app usa nunca muda.
+          # download que o app usa nunca muda. Sem --latest=false ela tomaria a
+          # marca "latest" do APK, que os apps até a 0.1.9 usam para achar
+          # versão nova.
           gh release delete dados --yes --cleanup-tag || true
           gh release create dados \
+            --latest=false \
             --title "Banco de radares — $(date -u +%Y-%m-%d)" \
             --notes-file dados/relatorio.md \
             dados/radares.csv.gz dados/manifest.json
