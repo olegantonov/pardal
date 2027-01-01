@@ -5,6 +5,7 @@ import android.util.Log
 import org.danielmarques.pardal.BuildConfig
 import org.danielmarques.pardal.Preferencias
 import org.danielmarques.pardal.data.RadarRepository
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -18,8 +19,8 @@ import java.util.concurrent.Executors
  *  - **Banco de radares**: a tag `dados` é movida a cada rodada do pipeline, o
  *    que dá uma URL estável. Basta ler o `manifest.json` e comparar a versão —
  *    nem precisa da API do GitHub, nem de autenticação.
- *  - **APK**: aí sim usa a API de releases, para descobrir a `tag_name` e o
- *    asset da versão mais nova.
+ *  - **APK**: aí sim usa a API de releases, para achar a maior versão `v*` que
+ *    tem APK (ver [VersaoApk]).
  *
  * O download do banco é verificado por sha256 e trocado por rename atômico, de
  * modo que uma queda de rede no meio nunca deixa um arquivo pela metade no
@@ -96,30 +97,33 @@ class Atualizador(private val contexto: Context) {
     // ------------------------------------------------------------------ apk
 
     private fun verificarApk(): String {
-        val release = JSONObject(baixaTexto(API_RELEASE))
-        val tag = release.optString("tag_name").removePrefix("v")
-        if (tag.isEmpty()) return "Nenhum release de APK publicado."
+        val nova = VersaoApk.maisNova(leReleases(baixaTexto(API_RELEASES)))
+            ?: return "Nenhum release de APK publicado."
+        val versao = VersaoApk.numero(nova.tag)
 
-        if (!versaoMaior(tag, BuildConfig.VERSION_NAME)) {
+        if (VersaoApk.compara(versao, BuildConfig.VERSION_NAME) <= 0) {
             apkDisponivel = null
             versaoDisponivel = null
             return "App já está na versão ${BuildConfig.VERSION_NAME}."
         }
 
-        val ativos = release.optJSONArray("assets")
-        var url: String? = null
-        for (i in 0 until (ativos?.length() ?: 0)) {
-            val ativo = ativos!!.getJSONObject(i)
-            if (ativo.optString("name").endsWith(".apk", ignoreCase = true)) {
-                url = ativo.optString("browser_download_url")
-                break
-            }
-        }
-        if (url.isNullOrEmpty()) return "Versão $tag existe, mas o release não tem APK."
+        apkDisponivel = nova.urlApk
+        versaoDisponivel = versao
+        return "Versão $versao disponível — toque em Atualizar de novo, com o carro parado."
+    }
 
-        apkDisponivel = url
-        versaoDisponivel = tag
-        return "Versão $tag disponível — toque em Atualizar de novo, com o carro parado."
+    private fun leReleases(json: String): List<ReleaseGitHub> {
+        val lista = JSONArray(json)
+        return (0 until lista.length())
+            .map { lista.getJSONObject(it) }
+            .filterNot { it.optBoolean("draft") || it.optBoolean("prerelease") }
+            .map { release ->
+                val ativos = release.optJSONArray("assets") ?: JSONArray()
+                val apk = (0 until ativos.length())
+                    .map { ativos.getJSONObject(it) }
+                    .firstOrNull { it.optString("name").endsWith(".apk", ignoreCase = true) }
+                ReleaseGitHub(release.optString("tag_name"), apk?.optString("browser_download_url"))
+            }
     }
 
     /**
@@ -156,18 +160,6 @@ class Atualizador(private val contexto: Context) {
             }
             aoTerminar(resultado)
         }
-    }
-
-    /** Compara "1.2.10" com "1.2.9" numericamente, não como texto. */
-    private fun versaoMaior(candidata: String, atual: String): Boolean {
-        val a = candidata.split('.').mapNotNull { it.toIntOrNull() }
-        val b = atual.split('.').mapNotNull { it.toIntOrNull() }
-        for (i in 0 until maxOf(a.size, b.size)) {
-            val x = a.getOrElse(i) { 0 }
-            val y = b.getOrElse(i) { 0 }
-            if (x != y) return x > y
-        }
-        return false
     }
 
     // ------------------------------------------------------------------ rede
@@ -222,6 +214,6 @@ class Atualizador(private val contexto: Context) {
         private const val TAG = "PardalUpdate"
         private const val REPO = "olegantonov/pardal"
         const val BASE_DADOS = "https://github.com/$REPO/releases/download/dados"
-        const val API_RELEASE = "https://api.github.com/repos/$REPO/releases/latest"
+        const val API_RELEASES = "https://api.github.com/repos/$REPO/releases?per_page=100"
     }
 }
